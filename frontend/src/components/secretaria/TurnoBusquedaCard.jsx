@@ -14,7 +14,6 @@ import {
   CalendarMonth as CalendarIcon,
   Cancel as CancelIcon,
   Email as EmailIcon,
-  MedicalServices as MedicalIcon,
   OpenInNew as OpenInNewIcon,
   Person as PersonIcon,
   Phone as PhoneIcon,
@@ -148,29 +147,26 @@ const TurnoBusquedaCard = ({
             </Stack>
           </Box>
 
-          <Box flex={1}>
-            <Stack direction="row" alignItems="center" spacing={0.8}>
-              <MedicalIcon fontSize="small" color="action" />
-              <Typography variant="subtitle2" fontWeight={700}>
-                Dr./Dra. {turno.doctorNombre}
-              </Typography>
-            </Stack>
+          <Stack flex={1} spacing={0.5}>
+            <Typography variant="body2" color="text.secondary">
+              <strong>Doctor:</strong> {turno.doctorNombre}
+            </Typography>
             {turno.especialidadNombre && (
-              <Typography variant="body2" color="text.secondary" ml={3.3}>
-                {turno.especialidadNombre}
+              <Typography variant="body2" color="text.secondary">
+                <strong>Especialidad:</strong> {turno.especialidadNombre}
               </Typography>
             )}
             {turno.motivoConsulta && (
-              <Typography variant="body2" color="text.secondary" mt={0.5}>
+              <Typography variant="body2" color="text.secondary">
                 <strong>Motivo:</strong> {turno.motivoConsulta}
               </Typography>
             )}
             {turno.estado === 'CANCELADO' && turno.motivoCancelacion && (
-              <Typography variant="body2" color="error.main" mt={0.5}>
+              <Typography variant="body2" color="error.main">
                 <strong>Motivo de cancelación:</strong> {turno.motivoCancelacion}
               </Typography>
             )}
-          </Box>
+          </Stack>
         </Stack>
 
         <Divider sx={{ my: 1.5 }} />
