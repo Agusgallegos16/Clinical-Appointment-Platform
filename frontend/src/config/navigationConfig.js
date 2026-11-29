@@ -22,9 +22,9 @@ const NAVIGATION_BY_ROLE = {
   ],
   DOCTOR: [
     { text: 'Inicio', Icon: DashboardIcon, path: '/doctor' },
-    { text: 'Mi Agenda', Icon: CalendarIcon, path: '/doctor/agenda' },
+    { text: 'Agenda', Icon: CalendarIcon, path: '/doctor/agenda' },
     { text: 'Mis Horarios', Icon: ScheduleIcon, path: '/doctor/horarios' },
-    { text: 'Mis Plantillas', Icon: TemplateIcon, path: '/doctor/plantillas' },
+    { text: 'Plantillas', Icon: TemplateIcon, path: '/doctor/plantillas' },
   ],
   SECRETARIA: [
     { text: 'Inicio', Icon: DashboardIcon, path: '/secretaria' },

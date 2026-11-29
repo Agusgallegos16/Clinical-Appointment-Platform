@@ -69,7 +69,15 @@ const TopNavbar = ({
         borderBottom: `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Toolbar sx={{ gap: { xs: 1, md: 2 }, minHeight: { xs: 60, md: 64 } }}>
+      <Toolbar
+        sx={{
+          display: { xs: 'flex', md: 'grid' },
+          gridTemplateColumns: { md: 'minmax(auto, 1fr) minmax(0, auto) minmax(auto, 1fr)' },
+          alignItems: 'center',
+          gap: { xs: 1, md: 2 },
+          minHeight: { xs: 60, md: 64 },
+        }}
+      >
         {/* Mobile Drawer Trigger */}
         <IconButton
           color="inherit"
@@ -95,6 +103,7 @@ const TopNavbar = ({
             padding: 0,
             cursor: 'pointer',
             flexShrink: 0,
+            justifySelf: { md: 'start' },
             textAlign: 'left',
           }}
         >
@@ -120,9 +129,11 @@ const TopNavbar = ({
           sx={{
             display: { xs: 'none', md: 'flex' },
             alignItems: 'center',
+            justifyContent: 'center',
+            justifySelf: { md: 'center' },
             gap: 0.5,
-            flexGrow: 1,
             minWidth: 0,
+            maxWidth: '100%',
             overflowX: 'auto',
             scrollbarWidth: 'none',
             '&::-webkit-scrollbar': { display: 'none' },
@@ -170,7 +181,15 @@ const TopNavbar = ({
         <Box sx={{ flexGrow: 1, display: { xs: 'block', md: 'none' } }} />
 
         {/* Right Actions: Theme Toggle, Unified Account Menu (Desktop), Visible Logout */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            flexShrink: 0,
+            justifySelf: { md: 'end' },
+          }}
+        >
           <Tooltip title={mode === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}>
             <IconButton
               onClick={onToggleColorMode}
