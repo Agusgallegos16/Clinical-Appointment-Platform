@@ -57,18 +57,23 @@ const MobileNavDrawer = ({
       }}
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Toolbar sx={{ px: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <HospitalIcon color="primary" sx={{ fontSize: 32 }} />
-          <Box>
+        <Toolbar sx={{ px: 2, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <HospitalIcon color="primary" sx={{ fontSize: 32, flexShrink: 0 }} />
+          <Box sx={{ minWidth: 0 }}>
             <Typography
               variant="h6"
               color="primary"
-              noWrap
-              sx={{ fontWeight: 700, lineHeight: 1.2, maxWidth: 180 }}
+              sx={{
+                fontWeight: 700,
+                fontSize: '1.05rem',
+                lineHeight: 1.2,
+                whiteSpace: 'normal',
+                overflowWrap: 'break-word',
+              }}
             >
               {CLINIC_CONFIG.name}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" display="block" mt={0.25}>
               Gestión de Turnos
             </Typography>
           </Box>

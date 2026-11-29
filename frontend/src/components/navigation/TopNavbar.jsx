@@ -72,10 +72,11 @@ const TopNavbar = ({
       <Toolbar
         sx={{
           display: { xs: 'flex', md: 'grid' },
-          gridTemplateColumns: { md: 'minmax(auto, 1fr) minmax(0, auto) minmax(auto, 1fr)' },
+          gridTemplateColumns: { md: 'minmax(0, 1fr) auto minmax(0, 1fr)' },
           alignItems: 'center',
           gap: { xs: 1, md: 2 },
           minHeight: { xs: 60, md: 64 },
+          py: 0.75,
         }}
       >
         {/* Mobile Drawer Trigger */}
@@ -102,21 +103,26 @@ const TopNavbar = ({
             background: 'transparent',
             padding: 0,
             cursor: 'pointer',
-            flexShrink: 0,
+            minWidth: 0,
+            flexShrink: { xs: 1, md: 0 },
             justifySelf: { md: 'start' },
             textAlign: 'left',
           }}
         >
           <HospitalIcon
             color="primary"
-            sx={{ fontSize: 28, display: { xs: 'none', sm: 'block' } }}
+            sx={{ fontSize: 28, flexShrink: 0, display: { xs: 'none', sm: 'block' } }}
           />
           <Typography
             variant="h6"
             fontWeight={700}
             color="primary"
-            noWrap
-            sx={{ maxWidth: { xs: 160, sm: 210 } }}
+            sx={{
+              fontSize: { xs: '0.95rem', sm: '1.05rem', lg: '1.15rem' },
+              lineHeight: 1.15,
+              whiteSpace: 'normal',
+              overflowWrap: 'break-word',
+            }}
           >
             {CLINIC_CONFIG.name}
           </Typography>
