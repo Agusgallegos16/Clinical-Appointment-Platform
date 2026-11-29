@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -59,6 +60,8 @@ import {
 } from '../../utils/turnoSlotUtils';
 
 const SecretariaAgenda = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [activeStep, setActiveStep] = useState(0);
 
@@ -96,6 +99,28 @@ const SecretariaAgenda = () => {
     cargarDoctores();
     cargarEspecialidades();
   }, []);
+
+  useEffect(() => {
+    const deepLinkState = location.state;
+    if (!deepLinkState?.doctorId || doctores.length === 0) return;
+
+    const doctorEncontrado = doctores.find(
+      (doc) => String(doc.id) === String(deepLinkState.doctorId)
+    );
+    navigate(location.pathname, { replace: true, state: null });
+    if (!doctorEncontrado) return;
+
+    const fechaDestino = deepLinkState.fecha || dayjs().format('YYYY-MM-DD');
+    setSelectedDoctor(doctorEncontrado);
+    setFecha(fechaDestino);
+    setSelectedEspecialidadFiltroAgenda('');
+    setTabFiltro(0);
+    setHighlightedSlot(null);
+    setMensajeProximoTurno(null);
+    lastScrolledKeyRef.current = null;
+    setActiveStep(2);
+    cargarAgendaYDisponibilidad(doctorEncontrado.id, fechaDestino);
+  }, [doctores, location.pathname, location.state, navigate]);
 
   const cargarDoctores = async () => {
     setLoading(true);

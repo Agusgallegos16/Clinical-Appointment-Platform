@@ -32,4 +32,15 @@ export const turnoService = {
     });
     return response.data;
   },
+
+  buscarSecretaria: async (params, options = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params || {}).filter(([, value]) => value !== '' && value !== null && value !== undefined)
+    );
+    const response = await axiosClient.get('/turnos/secretaria/buscar', {
+      ...options,
+      params: cleanParams,
+    });
+    return response.data;
+  },
 };

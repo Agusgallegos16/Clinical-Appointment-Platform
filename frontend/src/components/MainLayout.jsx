@@ -37,6 +37,7 @@ import {
   Logout as LogoutIcon,
   ChildCare as ChildIcon,
   Edit as EditIcon,
+  Search as SearchIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import { useColorMode } from '../context/ColorModeContext';
@@ -86,6 +87,7 @@ const MainLayout = () => {
         return [
           { text: 'Inicio', icon: <DashboardIcon />, path: '/secretaria' },
           { text: 'Agenda Médica', icon: <CalendarIcon />, path: '/secretaria/agenda' },
+          { text: 'Buscar Turnos', icon: <SearchIcon />, path: '/secretaria/buscar-turnos' },
         ];
       case 'ADMIN':
         return [

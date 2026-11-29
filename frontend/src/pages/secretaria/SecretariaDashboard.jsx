@@ -9,6 +9,7 @@ import {
 } from '@mui/material';
 import {
   CalendarMonth as CalendarIcon,
+  Search as SearchIcon,
   ArrowForward as ArrowForwardIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
@@ -91,6 +92,39 @@ const SecretariaDashboard = () => {
             <Box textAlign="left">
               <Typography variant="h6" fontWeight={700}>
                 Revisar Agenda Médica
+              </Typography>
+            </Box>
+          </Button>
+
+          <Button
+            variant="outlined"
+            color="primary"
+            size="large"
+            fullWidth
+            onClick={() => navigate('/secretaria/buscar-turnos')}
+            startIcon={<SearchIcon sx={{ fontSize: 36 }} />}
+            endIcon={<ArrowForwardIcon />}
+            sx={{
+              py: 2.5,
+              px: 3.5,
+              justifyContent: 'space-between',
+              fontSize: '1.1rem',
+              fontWeight: 700,
+              borderRadius: 3,
+              borderWidth: 2,
+              transition: '0.2s',
+              '&:hover': {
+                borderWidth: 2,
+                transform: 'translateY(-2px)',
+              },
+            }}
+          >
+            <Box textAlign="left">
+              <Typography variant="h6" fontWeight={700}>
+                Buscar Turnos por Paciente
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                Consulta rápida por nombre, apellido o DNI
               </Typography>
             </Box>
           </Button>
