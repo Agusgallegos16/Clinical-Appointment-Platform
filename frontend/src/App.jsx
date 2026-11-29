@@ -29,6 +29,7 @@ import DoctorPlantillas from './pages/doctor/DoctorPlantillas';
 // Secretaria Pages
 import SecretariaDashboard from './pages/secretaria/SecretariaDashboard';
 import SecretariaAgenda from './pages/secretaria/SecretariaAgenda';
+import SecretariaBuscarTurnos from './pages/secretaria/SecretariaBuscarTurnos';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -111,6 +112,7 @@ const AppContent = () => {
             <Route element={<ProtectedRoute allowedRoles={['SECRETARIA', 'ADMIN']} />}>
               <Route path="/secretaria" element={<SecretariaDashboard />} />
               <Route path="/secretaria/agenda" element={<SecretariaAgenda />} />
+              <Route path="/secretaria/buscar-turnos" element={<SecretariaBuscarTurnos />} />
             </Route>
 
             {/* Módulo Admin */}

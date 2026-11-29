@@ -94,7 +94,7 @@ const ModalAgregarSlotSecretaria = ({
         id="agregar-slot-secretaria-title"
         sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}
       >
-        <AddCircleOutlineIcon color="primary" /> Agregar Horario Puntual
+        <AddCircleOutlineIcon color="primary" /> Agregar Horario
       </DialogTitle>
 
       <form onSubmit={handleSubmit}>

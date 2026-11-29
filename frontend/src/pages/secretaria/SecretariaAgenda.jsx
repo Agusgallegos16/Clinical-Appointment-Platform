@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -23,10 +24,6 @@ import {
   Stepper,
   Step,
   StepLabel,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   InputAdornment,
   Tooltip,
 } from '@mui/material';
@@ -49,6 +46,7 @@ import { doctorService } from '../../api/doctorService';
 import { turnoService } from '../../api/turnoService';
 import ModalAgendarSecretaria from '../../components/secretaria/ModalAgendarSecretaria';
 import ModalAgregarSlotSecretaria from '../../components/secretaria/ModalAgregarSlotSecretaria';
+import ModalCancelarTurnoSecretaria from '../../components/secretaria/ModalCancelarTurnoSecretaria';
 import BotonProximoTurnoDisponible from '../../components/turnos/BotonProximoTurnoDisponible';
 import { useProximoTurnoDisponible } from '../../hooks/useProximoTurnoDisponible';
 import {
@@ -59,6 +57,8 @@ import {
 } from '../../utils/turnoSlotUtils';
 
 const SecretariaAgenda = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [activeStep, setActiveStep] = useState(0);
 
@@ -89,13 +89,34 @@ const SecretariaAgenda = () => {
 
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [turnoACancelar, setTurnoACancelar] = useState(null);
-  const [motivoCancelacion, setMotivoCancelacion] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
   useEffect(() => {
     cargarDoctores();
     cargarEspecialidades();
   }, []);
+
+  useEffect(() => {
+    const deepLinkState = location.state;
+    if (!deepLinkState?.doctorId || doctores.length === 0) return;
+
+    const doctorEncontrado = doctores.find(
+      (doc) => String(doc.id) === String(deepLinkState.doctorId)
+    );
+    navigate(location.pathname, { replace: true, state: null });
+    if (!doctorEncontrado) return;
+
+    const fechaDestino = deepLinkState.fecha || dayjs().format('YYYY-MM-DD');
+    setSelectedDoctor(doctorEncontrado);
+    setFecha(fechaDestino);
+    setSelectedEspecialidadFiltroAgenda('');
+    setTabFiltro(0);
+    setHighlightedSlot(null);
+    setMensajeProximoTurno(null);
+    lastScrolledKeyRef.current = null;
+    setActiveStep(2);
+    cargarAgendaYDisponibilidad(doctorEncontrado.id, fechaDestino);
+  }, [doctores, location.pathname, location.state, navigate]);
 
   const cargarDoctores = async () => {
     setLoading(true);
@@ -280,25 +301,23 @@ const SecretariaAgenda = () => {
 
   const handleOpenCancelDialog = (turno) => {
     setTurnoACancelar(turno);
-    setMotivoCancelacion('');
     setCancelDialogOpen(true);
   };
 
   const handleCloseCancelDialog = () => {
     setCancelDialogOpen(false);
     setTurnoACancelar(null);
-    setMotivoCancelacion('');
   };
 
-  const handleConfirmarCancelacion = async () => {
+  const handleConfirmarCancelacion = async (motivo) => {
     if (!turnoACancelar) return;
-    if (!motivoCancelacion.trim()) {
+    if (!motivo.trim()) {
       setError('Debe ingresar un motivo obligatorio para cancelar el turno.');
       return;
     }
     setSubmittingCancel(true);
     try {
-      await turnoService.cancelarPorDoctor(turnoACancelar.id, motivoCancelacion.trim());
+      await turnoService.cancelarPorDoctor(turnoACancelar.id, motivo.trim());
       handleCloseCancelDialog();
       cargarAgendaYDisponibilidad(selectedDoctor.id, fecha, selectedEspecialidadFiltroAgenda);
     } catch (err) {
@@ -438,7 +457,7 @@ const SecretariaAgenda = () => {
       {/* Header */}
       <Box mb={3}>
         <Typography variant="h4" fontWeight={700} color="primary" mb={0.5}>
-          Revisar Agenda Médica 🗓️
+          Revisar Agenda Médica
         </Typography>
         <Typography variant="body1" color="text.secondary">
           Consultar disponibilidad y reservar turnos a pacientes.
@@ -1012,42 +1031,13 @@ const SecretariaAgenda = () => {
           )}
 
           {/* Dialog de Confirmación de Cancelación */}
-          <Dialog open={cancelDialogOpen} onClose={handleCloseCancelDialog} maxWidth="sm" fullWidth aria-labelledby="cancelar-secretaria-dialog-title">
-            <DialogTitle id="cancelar-secretaria-dialog-title" fontWeight={700} color="error.main">
-              Confirmar Cancelación de Turno
-            </DialogTitle>
-            <DialogContent dividers>
-              <Typography variant="body1" mb={2}>
-                ¿Estás segura/o de cancelar el turno de <strong>{turnoACancelar?.pacienteNombre}</strong> agendado para las <strong>{dayjs(turnoACancelar?.fechaHora).format('HH:mm')} hs</strong>?
-              </Typography>
-              <Typography variant="body2" color="text.secondary" mb={2}>
-                📧 Se le enviará un correo electrónico automático de notificación al paciente indicando la cancelación y la justificación.
-              </Typography>
-              <TextField
-                fullWidth
-                multiline
-                rows={3}
-                label="Motivo de la Cancelación (Obligatorio)"
-                value={motivoCancelacion}
-                onChange={(e) => setMotivoCancelacion(e.target.value)}
-                placeholder="Ej: Reprogramación por razones operativas, ausencia imprevista del médico, etc."
-                required
-              />
-            </DialogContent>
-            <DialogActions sx={{ p: 2 }}>
-              <Button onClick={handleCloseCancelDialog} color="inherit" disabled={submittingCancel}>
-                Volver
-              </Button>
-              <Button
-                variant="contained"
-                color="error"
-                onClick={handleConfirmarCancelacion}
-                disabled={submittingCancel || !motivoCancelacion.trim()}
-              >
-                {submittingCancel ? <CircularProgress size={20} color="inherit" /> : 'Confirmar y Enviar Email'}
-              </Button>
-            </DialogActions>
-          </Dialog>
+          <ModalCancelarTurnoSecretaria
+            open={cancelDialogOpen}
+            turno={turnoACancelar}
+            submitting={submittingCancel}
+            onClose={handleCloseCancelDialog}
+            onConfirm={handleConfirmarCancelacion}
+          />
         </Box>
       )}
     </Box>

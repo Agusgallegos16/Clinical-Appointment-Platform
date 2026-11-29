@@ -22,10 +22,12 @@ import { pacienteService } from '../../api/pacienteService';
 import { isCancel } from '../../api/axiosClient';
 import dayjs from 'dayjs';
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 const PacienteDashboard = () => {
   const { user, entidadId } = useAuth();
   const [pacienteInfo, setPacienteInfo] = useState(null);
-  const [turnos, setTurnos] = useState([]);
+  const [proximoTurno, setProximoTurno] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -40,16 +42,47 @@ const PacienteDashboard = () => {
     return () => controller.abort();
   }, [entidadId]);
 
+  useEffect(() => {
+    if (!entidadId || !proximoTurno?.fechaHora) return;
+
+    const fechaTurno = dayjs(proximoTurno.fechaHora);
+    if (!fechaTurno.isValid()) return;
+
+    const msRestantes = fechaTurno.diff(dayjs());
+    if (msRestantes <= 0 || msRestantes > MAX_TIMEOUT_MS - 1000) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const siguiente = await turnoService.obtenerProximoPorPaciente(entidadId, {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setProximoTurno(siguiente);
+        }
+      } catch (err) {
+        if (!isCancel(err)) {
+          setProximoTurno(null);
+        }
+      }
+    }, msRestantes + 1000);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [entidadId, proximoTurno]);
+
   const cargarDatos = async (signal) => {
     setLoading(true);
     setError('');
     try {
-      const [pacienteData, turnosData] = await Promise.all([
+      const [pacienteData, proximoTurnoData] = await Promise.all([
         pacienteService.obtenerPorId(entidadId, { signal }),
-        turnoService.obtenerPorPaciente(entidadId, { signal }),
+        turnoService.obtenerProximoPorPaciente(entidadId, { signal }),
       ]);
       if (pacienteData) setPacienteInfo(pacienteData);
-      if (turnosData) setTurnos(turnosData);
+      setProximoTurno(proximoTurnoData || null);
     } catch (err) {
       if (isCancel(err)) return;
       console.error('Error al cargar datos del dashboard de paciente:', err);
@@ -60,8 +93,6 @@ const PacienteDashboard = () => {
       }
     }
   };
-
-  const proximoTurno = turnos.find((t) => t.estado === 'CONFIRMADO' || t.estado === 'PENDIENTE');
 
   const nombreMostrar = pacienteInfo
     ? `${pacienteInfo.nombre} ${pacienteInfo.apellido}`

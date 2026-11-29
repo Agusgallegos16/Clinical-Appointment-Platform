@@ -3,6 +3,7 @@ package com.consultorio.service;
 import com.consultorio.domain.*;
 import com.consultorio.dto.CancelarTurnoDTO;
 import com.consultorio.dto.PacienteResumenEstadisticasDTO;
+import com.consultorio.dto.TurnoBusquedaSecretariaDTO;
 import com.consultorio.dto.TurnoReservaDTO;
 import com.consultorio.dto.TurnoReservaSecretariaDTO;
 import com.consultorio.dto.TurnoResponseDTO;
@@ -12,28 +13,52 @@ import com.consultorio.exception.CancelacionTardiaException;
 import com.consultorio.exception.PerfilIncompletoException;
 import com.consultorio.repository.TurnoRepository;
 import com.consultorio.security.SecurityUtils;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class TurnoService {
 
     private static final Logger log = LoggerFactory.getLogger(TurnoService.class);
+    private static final ZoneId DEFAULT_CLINIC_ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
+    private static final Pattern NUMERIC_DNI_QUERY_PATTERN = Pattern.compile("^[0-9.\\s-]+$");
+    private static final int MIN_BUSQUEDA_LENGTH = 2;
+    private static final int MAX_BUSQUEDA_LENGTH = 100;
+    private static final int MAX_BUSQUEDA_PAGE_SIZE = 50;
+    private static final List<EstadoTurno> ESTADOS_ACTIVOS_PROXIMO_TURNO =
+            List.of(EstadoTurno.CONFIRMADO, EstadoTurno.PENDIENTE);
 
     @Value("${app.clinic.phone:+54 11 1234-5678}")
     private String clinicPhone = "+54 11 1234-5678";
@@ -45,6 +70,18 @@ public class TurnoService {
     private final SecurityUtils securityUtils;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditLogService auditLogService;
+    private final Clock clock;
+
+    public TurnoService(TurnoRepository turnoRepository,
+                        PacienteService pacienteService,
+                        DoctorService doctorService,
+                        EspecialidadService especialidadService,
+                        SecurityUtils securityUtils,
+                        ApplicationEventPublisher eventPublisher,
+                        AuditLogService auditLogService) {
+        this(turnoRepository, pacienteService, doctorService, especialidadService,
+                securityUtils, eventPublisher, auditLogService, Clock.system(DEFAULT_CLINIC_ZONE));
+    }
 
     @Autowired
     public TurnoService(TurnoRepository turnoRepository,
@@ -53,7 +90,8 @@ public class TurnoService {
                         EspecialidadService especialidadService,
                         SecurityUtils securityUtils,
                         ApplicationEventPublisher eventPublisher,
-                        AuditLogService auditLogService) {
+                        AuditLogService auditLogService,
+                        Clock clock) {
         this.turnoRepository = turnoRepository;
         this.pacienteService = pacienteService;
         this.doctorService = doctorService;
@@ -61,6 +99,7 @@ public class TurnoService {
         this.securityUtils = securityUtils;
         this.eventPublisher = eventPublisher;
         this.auditLogService = auditLogService;
+        this.clock = clock != null ? clock : Clock.system(DEFAULT_CLINIC_ZONE);
     }
 
     @Transactional
@@ -273,6 +312,26 @@ public class TurnoService {
     }
 
     public List<TurnoResponseDTO> obtenerTurnosPorPaciente(UUID pacienteId) {
+        verificarPermisoLecturaTurnosPaciente(pacienteId);
+
+        return turnoRepository.findByPacienteIdOrderByFechaHoraDesc(pacienteId)
+                .stream()
+                .map(this::mapearResponseDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<TurnoResponseDTO> obtenerProximoTurnoPorPaciente(UUID pacienteId) {
+        verificarPermisoLecturaTurnosPaciente(pacienteId);
+
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        return turnoRepository
+                .findFirstByPacienteIdAndEstadoInAndFechaHoraAfterOrderByFechaHoraAsc(
+                        pacienteId, ESTADOS_ACTIVOS_PROXIMO_TURNO, ahora)
+                .map(this::mapearResponseDTO);
+    }
+
+    private void verificarPermisoLecturaTurnosPaciente(UUID pacienteId) {
         Paciente paciente = pacienteService.obtenerPorId(pacienteId);
 
         // Control de Seguridad IDOR: El paciente solo puede listar sus propios turnos (salvo ADMIN)
@@ -290,11 +349,6 @@ public class TurnoService {
         if (!esAdmin && !esSecretaria && !esSuPaciente && !esTutor && !esSuMedicoTratante) {
             throw new AccessDeniedException("Acceso denegado: No tiene permiso para consultar los turnos de este paciente.");
         }
-
-        return turnoRepository.findByPacienteIdOrderByFechaHoraDesc(pacienteId)
-                .stream()
-                .map(this::mapearResponseDTO)
-                .collect(Collectors.toList());
     }
 
     public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
@@ -488,5 +542,159 @@ public class TurnoService {
                 .obraSocial(turno.getObraSocial())
                 .googleEventId(turno.getGoogleEventId())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TurnoBusquedaSecretariaDTO> buscarTurnosSecretaria(
+            String query,
+            AlcanceBusquedaTurno alcance,
+            EstadoTurno estado,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            int page,
+            int size) {
+
+        if (query == null) {
+            throw new IllegalArgumentException("Debe ingresar al menos 2 caracteres para buscar por nombre, apellido o DNI.");
+        }
+
+        String normalizado = query.trim().replaceAll("\\s+", " ");
+        if (normalizado.length() < MIN_BUSQUEDA_LENGTH) {
+            throw new IllegalArgumentException("Debe ingresar al menos 2 caracteres para buscar por nombre, apellido o DNI.");
+        }
+        if (normalizado.length() > MAX_BUSQUEDA_LENGTH) {
+            throw new IllegalArgumentException("El criterio de búsqueda no puede superar los 100 caracteres.");
+        }
+
+        if (fechaDesde != null && fechaHasta != null && fechaDesde.isAfter(fechaHasta)) {
+            throw new IllegalArgumentException("La fecha desde no puede ser posterior a la fecha hasta.");
+        }
+
+        AlcanceBusquedaTurno alcanceEfectivo = alcance != null ? alcance : AlcanceBusquedaTurno.PROXIMOS;
+        int pageClamped = Math.max(0, page);
+        int sizeClamped = Math.max(1, Math.min(size, MAX_BUSQUEDA_PAGE_SIZE));
+
+        Sort sort = alcanceEfectivo == AlcanceBusquedaTurno.PROXIMOS
+                ? Sort.by(Sort.Order.asc("fechaHora"), Sort.Order.asc("id"))
+                : Sort.by(Sort.Order.desc("fechaHora"), Sort.Order.desc("id"));
+        Pageable pageable = PageRequest.of(pageClamped, sizeClamped, sort);
+
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        LocalDateTime desde = fechaDesde != null ? fechaDesde.atStartOfDay() : null;
+        LocalDateTime hastaExclusivo = fechaHasta != null ? fechaHasta.plusDays(1).atStartOfDay() : null;
+
+        if (alcanceEfectivo == AlcanceBusquedaTurno.PROXIMOS) {
+            desde = (desde == null || desde.isBefore(ahora)) ? ahora : desde;
+        } else if (alcanceEfectivo == AlcanceBusquedaTurno.PASADOS) {
+            hastaExclusivo = (hastaExclusivo == null || hastaExclusivo.isAfter(ahora)) ? ahora : hastaExclusivo;
+        }
+
+        if (desde != null && hastaExclusivo != null && !desde.isBefore(hastaExclusivo)) {
+            return Page.empty(pageable);
+        }
+
+        final LocalDateTime desdeFinal = desde;
+        final LocalDateTime hastaExclusivoFinal = hastaExclusivo;
+        final boolean esBusquedaPorDni = NUMERIC_DNI_QUERY_PATTERN.matcher(normalizado).matches();
+
+        final Long dniExacto;
+        final String dniPrefijo;
+        final String textoPattern;
+
+        if (esBusquedaPorDni) {
+            String soloDigitos = normalizado.replaceAll("[^0-9]", "");
+            if (soloDigitos.length() < MIN_BUSQUEDA_LENGTH) {
+                throw new IllegalArgumentException("Debe ingresar al menos 2 dígitos para buscar por DNI.");
+            }
+            dniExacto = parseLongOrNull(soloDigitos);
+            dniPrefijo = soloDigitos + "%";
+            textoPattern = null;
+        } else {
+            String escaped = escapeLike(normalizado.toLowerCase(Locale.ROOT));
+            dniExacto = null;
+            dniPrefijo = null;
+            textoPattern = "%" + escaped + "%";
+        }
+
+        Specification<Turno> spec = (root, cq, cb) -> {
+            Join<Turno, Paciente> paciente = root.join("paciente", JoinType.INNER);
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (esBusquedaPorDni) {
+                Path<Long> dniPath = paciente.get("dni");
+                Expression<String> dniTexto = (cb instanceof HibernateCriteriaBuilder hcb && dniPath instanceof JpaExpression<?> jpaDni)
+                        ? hcb.cast(jpaDni, String.class)
+                        : dniPath.as(String.class);
+                Predicate dniPrefijoPred = cb.like(dniTexto, dniPrefijo, '!');
+                if (dniExacto != null) {
+                    predicates.add(cb.or(cb.equal(dniPath, dniExacto), dniPrefijoPred));
+                } else {
+                    predicates.add(dniPrefijoPred);
+                }
+            } else {
+                Expression<String> nombre = paciente.get("nombre");
+                Expression<String> apellido = paciente.get("apellido");
+                Expression<String> nombreApellido = cb.concat(cb.concat(nombre, " "), apellido);
+                Expression<String> apellidoNombre = cb.concat(cb.concat(apellido, " "), nombre);
+
+                predicates.add(cb.or(
+                        cb.like(cb.lower(nombre), textoPattern, '!'),
+                        cb.like(cb.lower(apellido), textoPattern, '!'),
+                        cb.like(cb.lower(nombreApellido), textoPattern, '!'),
+                        cb.like(cb.lower(apellidoNombre), textoPattern, '!')
+                ));
+            }
+
+            if (estado != null) {
+                predicates.add(cb.equal(root.get("estado"), estado));
+            }
+            if (desdeFinal != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("fechaHora"), desdeFinal));
+            }
+            if (hastaExclusivoFinal != null) {
+                predicates.add(cb.lessThan(root.get("fechaHora"), hastaExclusivoFinal));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return turnoRepository.findAll(spec, pageable).map(this::mapearBusquedaSecretariaDTO);
+    }
+
+    private TurnoBusquedaSecretariaDTO mapearBusquedaSecretariaDTO(Turno turno) {
+        Paciente paciente = turno.getPaciente();
+        return TurnoBusquedaSecretariaDTO.builder()
+                .id(turno.getId())
+                .pacienteId(paciente.getId())
+                .pacienteNombre(paciente.getNombre() + " " + paciente.getApellido())
+                .pacienteDni(paciente.getDni())
+                .pacienteTelefono(paciente.getTelefono())
+                .pacienteEmail(paciente.getEmail())
+                .doctorId(turno.getDoctor().getId())
+                .doctorNombre(turno.getDoctor().getNombre() + " " + turno.getDoctor().getApellido())
+                .especialidadId(turno.getEspecialidad() != null ? turno.getEspecialidad().getId() : null)
+                .especialidadNombre(turno.getEspecialidad() != null ? turno.getEspecialidad().getNombre() : null)
+                .fechaHora(turno.getFechaHora())
+                .estado(turno.getEstado())
+                .motivoConsulta(turno.getMotivoConsulta())
+                .motivoCancelacion(turno.getMotivoCancelacion())
+                .tieneObraSocial(turno.isTieneObraSocial())
+                .obraSocial(turno.getObraSocial())
+                .build();
+    }
+
+    private static String escapeLike(String value) {
+        return value
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+    }
+
+    private static Long parseLongOrNull(String digits) {
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

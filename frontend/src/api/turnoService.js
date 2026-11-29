@@ -11,6 +11,14 @@ export const turnoService = {
     return response.data;
   },
 
+  obtenerProximoPorPaciente: async (pacienteId, options = {}) => {
+    const response = await axiosClient.get(`/turnos/paciente/${pacienteId}/proximo`, options);
+    if (response.status === 204 || !response.data) {
+      return null;
+    }
+    return response.data;
+  },
+
   cancelar: async (turnoId, motivo = null) => {
     const payload = motivo ? { motivo } : {};
     const response = await axiosClient.put(`/turnos/${turnoId}/cancelar`, payload);
@@ -29,6 +37,17 @@ export const turnoService = {
   cambiarEstado: async (turnoId, nuevoEstado) => {
     const response = await axiosClient.put(`/turnos/${turnoId}/estado`, null, {
       params: { nuevoEstado },
+    });
+    return response.data;
+  },
+
+  buscarSecretaria: async (params, options = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params || {}).filter(([, value]) => value !== '' && value !== null && value !== undefined)
+    );
+    const response = await axiosClient.get('/turnos/secretaria/buscar', {
+      ...options,
+      params: cleanParams,
     });
     return response.data;
   },
