@@ -150,14 +150,13 @@ const TopNavbar = ({
                   fontWeight: isSelected ? 700 : 500,
                   px: 1.5,
                   py: 1,
+                  boxShadow: 'none',
                   color: isSelected ? theme.palette.primary.main : theme.palette.text.secondary,
                   transition: 'color 0.15s ease, border-color 0.15s ease',
                   '&:hover': {
                     backgroundColor: 'transparent',
+                    boxShadow: 'none',
                     color: theme.palette.primary.main,
-                    borderBottomColor: isSelected
-                      ? theme.palette.primary.main
-                      : theme.palette.primary.light,
                   },
                 }}
               >
