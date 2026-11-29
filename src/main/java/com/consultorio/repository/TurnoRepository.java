@@ -17,6 +17,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,6 +37,10 @@ public interface TurnoRepository extends JpaRepository<Turno, UUID>, JpaSpecific
 
     @EntityGraph(attributePaths = {"paciente", "doctor", "especialidad"})
     List<Turno> findByPacienteIdOrderByFechaHoraDesc(UUID pacienteId);
+
+    @EntityGraph(attributePaths = {"paciente", "doctor", "especialidad"})
+    Optional<Turno> findFirstByPacienteIdAndEstadoInAndFechaHoraAfterOrderByFechaHoraAsc(
+            UUID pacienteId, Collection<EstadoTurno> estados, LocalDateTime ahora);
 
     @EntityGraph(attributePaths = {"paciente", "doctor", "especialidad"})
     List<Turno> findByDoctorIdAndFechaHoraBetweenOrderByFechaHoraAsc(

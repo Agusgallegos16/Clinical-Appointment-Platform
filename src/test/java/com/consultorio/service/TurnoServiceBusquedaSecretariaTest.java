@@ -260,6 +260,37 @@ class TurnoServiceBusquedaSecretariaTest {
         verify(cb, never()).greaterThanOrEqualTo(any(Expression.class), any(LocalDateTime.class));
     }
 
+    @Test
+    @DisplayName("obtenerProximoTurnoPorPaciente usa el reloj de la clínica y filtra solo CONFIRMADO/PENDIENTE futuros")
+    void obtenerProximoTurnoPorPaciente_UsaRelojClinicaYEstadosActivos() {
+        UUID pacienteId = UUID.randomUUID();
+        Usuario usuarioPac = Usuario.builder().id(5L).email("pac@test.com").rol(Rol.PACIENTE).build();
+        Paciente paciente = Paciente.builder().id(pacienteId).nombre("Ana").apellido("López").usuario(usuarioPac).build();
+        Doctor doctor = Doctor.builder().id(UUID.randomUUID()).nombre("Gregory").apellido("House").build();
+        Especialidad esp = Especialidad.builder().id(1L).nombre("Clínica").build();
+        Turno turno = Turno.builder()
+                .id(UUID.randomUUID())
+                .paciente(paciente)
+                .doctor(doctor)
+                .especialidad(esp)
+                .fechaHora(LocalDateTime.of(2026, 11, 29, 12, 30, 0))
+                .estado(EstadoTurno.CONFIRMADO)
+                .build();
+
+        when(pacienteService.obtenerPorId(pacienteId)).thenReturn(paciente);
+        when(securityUtils.obtenerEmailUsuarioAutenticado()).thenReturn("pac@test.com");
+        when(turnoRepository.findFirstByPacienteIdAndEstadoInAndFechaHoraAfterOrderByFechaHoraAsc(
+                eq(pacienteId),
+                eq(List.of(EstadoTurno.CONFIRMADO, EstadoTurno.PENDIENTE)),
+                eq(LocalDateTime.of(2026, 11, 29, 12, 0, 0))))
+                .thenReturn(java.util.Optional.of(turno));
+
+        var resultado = turnoService.obtenerProximoTurnoPorPaciente(pacienteId);
+
+        assertTrue(resultado.isPresent());
+        assertEquals(turno.getId(), resultado.get().getId());
+    }
+
     private Turno crearTurnoConMenorYTutor() {
         Usuario usuarioTutor = Usuario.builder()
                 .id(10L)

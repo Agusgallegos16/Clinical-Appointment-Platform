@@ -73,6 +73,15 @@ public class TurnoController {
         return ResponseEntity.ok(turnoService.obtenerTurnosPorPaciente(pacienteId));
     }
 
+    @GetMapping("/paciente/{pacienteId}/proximo")
+    @PreAuthorize("@securityUtils.puedeAccederAPaciente(#pacienteId)")
+    @Operation(summary = "Consultar el próximo turno vigente (futuro y activo) de un paciente (PACIENTE / ADMIN / SECRETARIA / DOCTOR con relación asistencial)")
+    public ResponseEntity<TurnoResponseDTO> obtenerProximoTurnoPorPaciente(@PathVariable UUID pacienteId) {
+        return turnoService.obtenerProximoTurnoPorPaciente(pacienteId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
     @PutMapping("/{id}/cancelar")
     @PreAuthorize("hasRole('PACIENTE') or hasRole('DOCTOR') or hasRole('ADMIN') or hasRole('SECRETARIA')")
     @Operation(summary = "Cancelar un turno agendado (PACIENTE / DOCTOR / ADMIN / SECRETARIA)")

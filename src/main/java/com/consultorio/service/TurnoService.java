@@ -57,6 +57,8 @@ public class TurnoService {
     private static final int MIN_BUSQUEDA_LENGTH = 2;
     private static final int MAX_BUSQUEDA_LENGTH = 100;
     private static final int MAX_BUSQUEDA_PAGE_SIZE = 50;
+    private static final List<EstadoTurno> ESTADOS_ACTIVOS_PROXIMO_TURNO =
+            List.of(EstadoTurno.CONFIRMADO, EstadoTurno.PENDIENTE);
 
     @Value("${app.clinic.phone:+54 11 1234-5678}")
     private String clinicPhone = "+54 11 1234-5678";
@@ -310,6 +312,26 @@ public class TurnoService {
     }
 
     public List<TurnoResponseDTO> obtenerTurnosPorPaciente(UUID pacienteId) {
+        verificarPermisoLecturaTurnosPaciente(pacienteId);
+
+        return turnoRepository.findByPacienteIdOrderByFechaHoraDesc(pacienteId)
+                .stream()
+                .map(this::mapearResponseDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<TurnoResponseDTO> obtenerProximoTurnoPorPaciente(UUID pacienteId) {
+        verificarPermisoLecturaTurnosPaciente(pacienteId);
+
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        return turnoRepository
+                .findFirstByPacienteIdAndEstadoInAndFechaHoraAfterOrderByFechaHoraAsc(
+                        pacienteId, ESTADOS_ACTIVOS_PROXIMO_TURNO, ahora)
+                .map(this::mapearResponseDTO);
+    }
+
+    private void verificarPermisoLecturaTurnosPaciente(UUID pacienteId) {
         Paciente paciente = pacienteService.obtenerPorId(pacienteId);
 
         // Control de Seguridad IDOR: El paciente solo puede listar sus propios turnos (salvo ADMIN)
@@ -327,11 +349,6 @@ public class TurnoService {
         if (!esAdmin && !esSecretaria && !esSuPaciente && !esTutor && !esSuMedicoTratante) {
             throw new AccessDeniedException("Acceso denegado: No tiene permiso para consultar los turnos de este paciente.");
         }
-
-        return turnoRepository.findByPacienteIdOrderByFechaHoraDesc(pacienteId)
-                .stream()
-                .map(this::mapearResponseDTO)
-                .collect(Collectors.toList());
     }
 
     public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
