@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -351,9 +352,9 @@ public class TurnoService {
         }
     }
 
-    public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
-        Doctor doctor = doctorService.obtenerPorId(doctorId);
+    private static final long MAX_DIAS_RANGO_AGENDA = 93L;
 
+    private void verificarPermisoAgendaDoctor(Doctor doctor) {
         String emailAutenticado = securityUtils.obtenerEmailUsuarioAutenticado();
         if (emailAutenticado == null) {
             throw new AccessDeniedException("Debe incluir un Token JWT válido en el encabezado Authorization para realizar esta acción.");
@@ -364,6 +365,11 @@ public class TurnoService {
         if (!esAdmin && !esSecretaria && !doctor.getUsuario().getEmail().equalsIgnoreCase(emailAutenticado)) {
             throw new AccessDeniedException("Acceso denegado: No tiene permiso para ver la agenda de otro profesional.");
         }
+    }
+
+    public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
+        Doctor doctor = doctorService.obtenerPorId(doctorId);
+        verificarPermisoAgendaDoctor(doctor);
 
         LocalDateTime inicio = fecha.atStartOfDay();
         LocalDateTime fin = fecha.atTime(23, 59, 59);
@@ -379,6 +385,31 @@ public class TurnoService {
                     if (!p1 && p2) return 1;
                     return t1.getFechaHora().compareTo(t2.getFechaHora());
                 })
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TurnoResponseDTO> obtenerAgendaDoctorRango(UUID doctorId, LocalDate desde, LocalDate hasta) {
+        Doctor doctor = doctorService.obtenerPorId(doctorId);
+        verificarPermisoAgendaDoctor(doctor);
+
+        if (desde == null || hasta == null) {
+            throw new IllegalArgumentException("Las fechas 'desde' y 'hasta' son obligatorias.");
+        }
+        if (hasta.isBefore(desde)) {
+            throw new IllegalArgumentException("La fecha 'hasta' no puede ser anterior a 'desde'.");
+        }
+        if (ChronoUnit.DAYS.between(desde, hasta) > MAX_DIAS_RANGO_AGENDA) {
+            throw new IllegalArgumentException("El rango de fechas no puede superar los " + MAX_DIAS_RANGO_AGENDA + " días.");
+        }
+
+        LocalDateTime inicio = desde.atStartOfDay();
+        LocalDateTime fin = hasta.atTime(23, 59, 59);
+
+        return turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNotOrderByFechaHoraAsc(
+                        doctorId, inicio, fin, EstadoTurno.CANCELADO)
+                .stream()
+                .map(this::mapearResponseDTO)
                 .collect(Collectors.toList());
     }
 

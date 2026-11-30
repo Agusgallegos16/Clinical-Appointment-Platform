@@ -314,6 +314,16 @@ public class DoctorController {
         return ResponseEntity.ok(turnoService.obtenerAgendaDoctor(id, fecha));
     }
 
+    @GetMapping("/{id}/agenda/rango")
+    @PreAuthorize("hasRole('DOCTOR') or hasRole('ADMIN') or hasRole('SECRETARIA')")
+    @Operation(summary = "Consultar la agenda privada de turnos no cancelados del doctor para un rango de fechas (DOCTOR / ADMIN / SECRETARIA)")
+    public ResponseEntity<List<TurnoResponseDTO>> obtenerAgendaRango(
+            @PathVariable UUID id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return ResponseEntity.ok(turnoService.obtenerAgendaDoctorRango(id, desde, hasta));
+    }
+
     @PostMapping("/ejecutar-resumen-diario")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Ejecutar manualmente el envío de resúmenes diarios por email (Exclusivo ADMIN)")
