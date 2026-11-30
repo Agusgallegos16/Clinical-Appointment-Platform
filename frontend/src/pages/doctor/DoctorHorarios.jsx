@@ -41,9 +41,6 @@ const DoctorHorarios = () => {
         onSelectSlotLibre={h.handleSelectSlotLibre}
         currentWeekStart={h.currentWeekStart}
         setShowClearWeekModal={h.setShowClearWeekModal}
-        handleOpenManualWizard={h.handleOpenManualWizard}
-        plantillas={h.plantillas}
-        handleOpenTemplateWizard={h.handleOpenTemplateWizard}
         horariosVisiblesEnPeriodo={h.horariosVisiblesEnPeriodo}
         loadingHorarios={h.loadingHorarios}
         handleOpenEditModal={h.handleOpenEditModal}

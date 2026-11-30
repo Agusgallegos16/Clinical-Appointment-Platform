@@ -19,7 +19,6 @@ import {
   useTheme,
 } from '@mui/material';
 import {
-  Add as AddIcon,
   CalendarViewDay as DayViewIcon,
   CalendarViewMonth as MonthViewIcon,
   CalendarViewWeek as WeekViewIcon,
@@ -27,7 +26,6 @@ import {
   ChevronRight as ChevronRightIcon,
   Delete as DeleteIcon,
   DeleteSweep as DeleteSweepIcon,
-  EventNote as TemplateIcon,
   MedicalServices as MedicalIcon,
   Refresh as RefreshIcon,
   Settings as SettingsIcon,
@@ -66,9 +64,6 @@ const HorariosCalendarGrid = ({
   onSelectSlotLibre,
   currentWeekStart,
   setShowClearWeekModal,
-  handleOpenManualWizard,
-  plantillas,
-  handleOpenTemplateWizard,
   horariosVisiblesEnPeriodo,
   loadingHorarios,
   handleOpenEditModal,
@@ -461,155 +456,90 @@ const HorariosCalendarGrid = ({
         </DoctorCalendarStyles>
       </Paper>
 
-      {/* PARTE INFERIOR: ACCIONES DE CARGA DE HORARIOS | FRANJAS CONFIGURADAS */}
-      <Grid container spacing={3} alignItems="flex-start">
-        <Grid item xs={12} md={5}>
-          <Paper elevation={0} sx={{ p: 3, borderRadius: 3 }}>
-            <Box display="flex" flexDirection="column" gap={2}>
-              <Button
-                variant="contained"
-                color="primary"
-                size="large"
-                fullWidth
-                startIcon={<AddIcon sx={{ fontSize: 28 }} />}
-                onClick={handleOpenManualWizard}
-                sx={{
-                  py: 1.8,
-                  px: 2.5,
-                  borderRadius: 2.5,
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                  justifyContent: 'flex-start',
-                  textAlign: 'left',
-                }}
-              >
-                <Box textTransform="none">
-                  <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                    Agregar Franja De Turnos
-                  </Typography>
-                  <Typography variant="caption" sx={{ opacity: 0.92 }}>
-                    Configurá un día, rango horario y especialidad manualmente.
-                  </Typography>
-                </Box>
-              </Button>
+      {/* PARTE INFERIOR: FRANJAS VIGENTES */}
+      <Paper elevation={0} sx={{ p: 3, borderRadius: 3 }}>
+        <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} mb={2.5}>
+          <Box display="flex" alignItems="center" gap={1}>
+            <MedicalIcon color="primary" />
+            <Typography variant="h6" fontWeight={700}>
+              Franjas Vigentes ({horariosVisiblesEnPeriodo.length})
+            </Typography>
+          </Box>
+          <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ textTransform: 'capitalize' }}>
+            {calendarTitle}
+          </Typography>
+        </Box>
 
-              {plantillas.length > 0 && (
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  size="large"
-                  fullWidth
-                  startIcon={<TemplateIcon sx={{ fontSize: 28 }} />}
-                  onClick={handleOpenTemplateWizard}
+        {loadingHorarios ? (
+          <Box display="flex" justifyContent="center" py={4}>
+            <CircularProgress />
+          </Box>
+        ) : horariosVisiblesEnPeriodo.length === 0 ? (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            No tenés franjas horarias configuradas para este período. Usá <strong>&quot;Agregar Franja&quot;</strong> o <strong>&quot;Aplicar Plantilla&quot;</strong> arriba para habilitar tus horarios.
+          </Alert>
+        ) : (
+          <Grid container spacing={2}>
+            {horariosVisiblesEnPeriodo.map((h) => (
+              <Grid item xs={12} md={6} key={h.id}>
+                <Card
+                  variant="outlined"
                   sx={{
-                    py: 1.8,
-                    px: 2.5,
                     borderRadius: 2.5,
-                    fontWeight: 700,
-                    fontSize: '0.95rem',
-                    justifyContent: 'flex-start',
-                    textAlign: 'left',
+                    height: '100%',
+                    transition: '0.2s',
+                    '&:hover': { borderColor: 'primary.main' },
                   }}
                 >
-                  <Box textTransform="none">
-                    <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                      Aplicar una Plantilla
-                    </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.92 }}>
-                      Reutilizá un modelo de horario guardado previamente.
-                    </Typography>
-                  </Box>
-                </Button>
-              )}
-            </Box>
-          </Paper>
-        </Grid>
-
-        <Grid item xs={12} md={7}>
-          <Paper elevation={0} sx={{ p: 3, borderRadius: 3, height: '100%' }}>
-            <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} mb={2.5}>
-              <Box display="flex" alignItems="center" gap={1}>
-                <MedicalIcon color="primary" />
-                <Typography variant="h6" fontWeight={700}>
-                  Franjas Vigentes ({horariosVisiblesEnPeriodo.length})
-                </Typography>
-              </Box>
-              <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ textTransform: 'capitalize' }}>
-                {calendarTitle}
-              </Typography>
-            </Box>
-
-            {loadingHorarios ? (
-              <Box display="flex" justifyContent="center" py={4}>
-                <CircularProgress />
-              </Box>
-            ) : horariosVisiblesEnPeriodo.length === 0 ? (
-              <Alert severity="info" sx={{ borderRadius: 2 }}>
-                No tenés franjas horarias configuradas para este período. Usá <strong>&quot;Agregar Franja De Turnos&quot;</strong> o <strong>&quot;Aplicar una Plantilla&quot;</strong> para habilitar tus horarios.
-              </Alert>
-            ) : (
-              <Grid container spacing={2}>
-                {horariosVisiblesEnPeriodo.map((h) => (
-                  <Grid item xs={12} key={h.id}>
-                    <Card
-                      variant="outlined"
-                      sx={{
-                        borderRadius: 2.5,
-                        transition: '0.2s',
-                        '&:hover': { borderColor: 'primary.main' },
-                      }}
-                    >
-                      <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                        <Box display="flex" justifyContent="space-between" alignItems="center" gap={1}>
-                          <Box display="flex" alignItems="center" gap={1.5} minWidth={0}>
-                            <MedicalIcon color="primary" />
-                            <Box minWidth={0}>
-                              <Typography fontWeight={700}>
-                                {h.especialidad ? h.especialidad.nombre : 'General'} —{' '}
-                                {h.diaSemana ? `Todos los ${h.diaSemana}` : `Fecha Puntual: ${h.fecha}`}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                {h.horaInicio} hs a {h.horaFin} hs ({h.duracionTurnoMinutos} min/turno)
-                              </Typography>
-                              {(h.diaSemana || h.fechaDesde || h.fechaHasta) && (
-                                <Typography variant="caption" color="primary.main" fontWeight={600} display="block">
-                                  Vigencia: {calcularFechaInicioVigencia(h.fechaDesde, h.diaSemana)} ➔{' '}
-                                  {calcularFechaHastaVigencia(h.fechaDesde, h.fechaHasta, h.diaSemana)}
-                                </Typography>
-                              )}
-                            </Box>
-                          </Box>
-
-                          <Box display="flex" gap={0.5} flexShrink={0}>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => handleOpenEditModal(h)}
-                              title="Editar Franja"
-                              aria-label={`Configurar franja horaria ${h.horaInicio} a ${h.horaFin}`}
-                            >
-                              <SettingsIcon fontSize="small" />
-                            </IconButton>
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => setSelectedHorarioDelete(h)}
-                              title="Eliminar Franja"
-                              aria-label={`Eliminar franja horaria ${h.horaInicio} a ${h.horaFin}`}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Box>
+                  <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+                    <Box display="flex" justifyContent="space-between" alignItems="center" gap={1}>
+                      <Box display="flex" alignItems="center" gap={1.5} minWidth={0}>
+                        <MedicalIcon color="primary" />
+                        <Box minWidth={0}>
+                          <Typography fontWeight={700}>
+                            {h.especialidad ? h.especialidad.nombre : 'General'} —{' '}
+                            {h.diaSemana ? `Todos los ${h.diaSemana}` : `Fecha Puntual: ${h.fecha}`}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {h.horaInicio} hs a {h.horaFin} hs ({h.duracionTurnoMinutos} min/turno)
+                          </Typography>
+                          {(h.diaSemana || h.fechaDesde || h.fechaHasta) && (
+                            <Typography variant="caption" color="primary.main" fontWeight={600} display="block">
+                              Vigencia: {calcularFechaInicioVigencia(h.fechaDesde, h.diaSemana)} ➔{' '}
+                              {calcularFechaHastaVigencia(h.fechaDesde, h.fechaHasta, h.diaSemana)}
+                            </Typography>
+                          )}
                         </Box>
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                ))}
+                      </Box>
+
+                      <Box display="flex" gap={0.5} flexShrink={0}>
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => handleOpenEditModal(h)}
+                          title="Editar Franja"
+                          aria-label={`Configurar franja horaria ${h.horaInicio} a ${h.horaFin}`}
+                        >
+                          <SettingsIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => setSelectedHorarioDelete(h)}
+                          title="Eliminar Franja"
+                          aria-label={`Eliminar franja horaria ${h.horaInicio} a ${h.horaFin}`}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </Box>
+                  </CardContent>
+                </Card>
               </Grid>
-            )}
-          </Paper>
-        </Grid>
-      </Grid>
+            ))}
+          </Grid>
+        )}
+      </Paper>
     </>
   );
 };

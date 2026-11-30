@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Box, Button, Typography } from '@mui/material';
+import { Alert, Box, Button, Tooltip, Typography } from '@mui/material';
 import {
   Add as AddIcon,
   EventNote as TemplateIcon,
@@ -42,17 +42,26 @@ const HorariosHeaderToolbar = ({
             Agregar Franja
           </Button>
 
-          {hasPlantillas && (
-            <Button
-              variant="outlined"
-              color="secondary"
-              startIcon={<TemplateIcon />}
-              onClick={onOpenTemplateWizard}
-              sx={{ fontWeight: 700 }}
-            >
-              Aplicar Plantilla
-            </Button>
-          )}
+          <Tooltip
+            title={
+              hasPlantillas
+                ? 'Aplicar una plantilla de horarios guardada'
+                : 'Creá primero una plantilla en la sección Mis Plantillas'
+            }
+          >
+            <span>
+              <Button
+                variant="outlined"
+                color="secondary"
+                startIcon={<TemplateIcon />}
+                onClick={onOpenTemplateWizard}
+                disabled={!hasPlantillas}
+                sx={{ fontWeight: 700 }}
+              >
+                Aplicar Plantilla
+              </Button>
+            </span>
+          </Tooltip>
         </Box>
       </Box>
 
