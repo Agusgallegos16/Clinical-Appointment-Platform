@@ -390,8 +390,11 @@ public class TurnoService {
 
     @Transactional(readOnly = true)
     public List<TurnoResponseDTO> obtenerAgendaDoctorRango(UUID doctorId, LocalDate desde, LocalDate hasta) {
-        Doctor doctor = doctorService.obtenerPorId(doctorId);
-        verificarPermisoAgendaDoctor(doctor);
+        Doctor doctor = doctorService.buscarPorId(doctorId).orElse(null);
+        securityUtils.verificarAccesoDoctor(doctor, true);
+        if (doctor == null) {
+            throw new IllegalArgumentException("Doctor no encontrado con ID: " + doctorId);
+        }
 
         if (desde == null || hasta == null) {
             throw new IllegalArgumentException("Las fechas 'desde' y 'hasta' son obligatorias.");

@@ -47,6 +47,7 @@ class DoctorAgendaRangoControllerTest {
     private String emailOtroDoctor;
     private String emailPaciente;
     private Doctor doctor;
+    private Doctor otroDoctor;
     private Paciente paciente;
     private Especialidad especialidad;
 
@@ -85,7 +86,7 @@ class DoctorAgendaRangoControllerTest {
                 .emailVerificado(true)
                 .build();
 
-        doctorRepository.save(Doctor.builder()
+        otroDoctor = doctorRepository.save(Doctor.builder()
                 .usuario(usuarioOtroDoctor)
                 .nombre("Carlos")
                 .apellido("Pérez")
@@ -244,5 +245,108 @@ class DoctorAgendaRangoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id", is(t.getId().toString())));
+    }
+
+    @Test
+    @DisplayName("Petición sin autenticar recibe 401 Unauthorized")
+    void obtenerAgendaRango_SinAutenticar_Retorna401() throws Exception {
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", "2026-12-07")
+                        .param("hasta", "2026-12-13"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Doctor consultando UUID inexistente recibe 403 fail-closed; Admin recibe 400")
+    void obtenerAgendaRango_DoctorInexistente_FailClosed403ParaDoctor() throws Exception {
+        UUID idInexistente = UUID.randomUUID();
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", idInexistente)
+                        .param("desde", "2026-12-07")
+                        .param("hasta", "2026-12-13")
+                        .with(user(emailDoctor).roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", idInexistente)
+                        .param("desde", "2026-12-07")
+                        .param("hasta", "2026-12-13")
+                        .with(user("admin@test.com").roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Autorización tiene prioridad sobre validación de rango inválido (403, no 400)")
+    void obtenerAgendaRango_OtroDoctorConRangoInvalido_Retorna403() throws Exception {
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", "2026-12-13")
+                        .param("hasta", "2026-12-07")
+                        .with(user(emailOtroDoctor).roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Bordes exactos: mismo día (0 días) y 93 días pasan 200; 94 días falla 400")
+    void obtenerAgendaRango_BordesExactosDeRango() throws Exception {
+        LocalDate base = LocalDate.of(2026, 12, 1);
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", base.toString())
+                        .param("hasta", base.toString())
+                        .with(user(emailDoctor).roles("DOCTOR")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", base.toString())
+                        .param("hasta", base.plusDays(93).toString())
+                        .with(user(emailDoctor).roles("DOCTOR")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", base.toString())
+                        .param("hasta", base.plusDays(94).toString())
+                        .with(user(emailDoctor).roles("DOCTOR")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Aislamiento de datos: excluye turnos de otro doctor, incluye AUSENTE y borde 23:59")
+    void obtenerAgendaRango_AislamientoYAusenteYBordeDiaFinal() throws Exception {
+        LocalDate inicio = LocalDate.of(2026, 12, 7);
+        LocalDate fin = LocalDate.of(2026, 12, 13);
+
+        Turno ausente = turnoRepository.save(Turno.builder()
+                .doctor(doctor).paciente(paciente).especialidad(especialidad)
+                .fechaHora(LocalDateTime.of(inicio, java.time.LocalTime.of(8, 0)))
+                .estado(EstadoTurno.AUSENTE)
+                .build());
+
+        Turno bordeFin = turnoRepository.save(Turno.builder()
+                .doctor(doctor).paciente(paciente).especialidad(especialidad)
+                .fechaHora(LocalDateTime.of(fin, java.time.LocalTime.of(23, 59)))
+                .estado(EstadoTurno.CONFIRMADO)
+                .build());
+
+        // Turno justo al inicio del día siguiente (excluido)
+        turnoRepository.save(Turno.builder()
+                .doctor(doctor).paciente(paciente).especialidad(especialidad)
+                .fechaHora(LocalDateTime.of(fin.plusDays(1), java.time.LocalTime.of(0, 0)))
+                .estado(EstadoTurno.CONFIRMADO)
+                .build());
+
+        // Turno de otro doctor en el mismo rango (excluido)
+        turnoRepository.save(Turno.builder()
+                .doctor(otroDoctor).paciente(paciente).especialidad(especialidad)
+                .fechaHora(LocalDateTime.of(inicio, java.time.LocalTime.of(9, 0)))
+                .estado(EstadoTurno.CONFIRMADO)
+                .build());
+
+        mockMvc.perform(get("/api/doctores/{id}/agenda/rango", doctor.getId())
+                        .param("desde", inicio.toString())
+                        .param("hasta", fin.toString())
+                        .with(user(emailDoctor).roles("DOCTOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id", is(ausente.getId().toString())))
+                .andExpect(jsonPath("$[1].id", is(bordeFin.getId().toString())));
     }
 }
