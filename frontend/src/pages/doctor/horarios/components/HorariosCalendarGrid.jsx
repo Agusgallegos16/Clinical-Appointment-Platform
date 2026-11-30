@@ -51,7 +51,7 @@ import {
   calcularFechaHastaVigencia,
 } from '../utils/horariosFormatters';
 
-const LEGEND_KEYS = ['CONFIRMADO', 'PENDIENTE', 'COMPLETADO', 'AUSENTE', 'LIBRE'];
+const LEGEND_KEYS = ['CONFIRMADO', 'COMPLETADO', 'AUSENTE', 'LIBRE'];
 
 const HorariosCalendarGrid = ({
   turnos,
