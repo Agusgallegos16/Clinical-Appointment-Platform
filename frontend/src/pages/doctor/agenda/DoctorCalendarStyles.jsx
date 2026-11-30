@@ -8,6 +8,8 @@ const DoctorCalendarStyles = styled(Box)(({ theme }) => {
   const surfaceBg = theme.palette.background.paper;
   const headerBg = isDark ? '#0f172a' : '#f8fafc';
   const todayBg = alpha(theme.palette.primary.main, isDark ? 0.14 : 0.06);
+  const pastDayBg = isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(148, 163, 184, 0.14)';
+  const pastHeaderBg = isDark ? 'rgba(15, 23, 42, 0.85)' : '#eef2f6';
 
   return {
     '--fc-border-color': borderColor,
@@ -151,6 +153,25 @@ const DoctorCalendarStyles = styled(Box)(({ theme }) => {
 
     '& .fc-day-other .fc-daygrid-day-top': {
       opacity: 0.45,
+    },
+
+    '& .fc-timegrid-col.fc-day-past, & .fc-daygrid-day.fc-day-past': {
+      backgroundColor: pastDayBg,
+    },
+
+    '& .fc-col-header-cell.fc-day-past': {
+      backgroundColor: pastHeaderBg,
+    },
+
+    '& .fc-col-header-cell.fc-day-past .fc-col-header-cell-cushion, & .fc-daygrid-day.fc-day-past .fc-daygrid-day-number': {
+      color: theme.palette.text.disabled,
+    },
+
+    '& .fc-day-past .fc-event': {
+      opacity: 0.72,
+      '&:hover': {
+        opacity: 1,
+      },
     },
   };
 });
