@@ -11,6 +11,7 @@ const HorariosHeaderToolbar = ({
   onOpenManualWizard,
   onOpenTemplateWizard,
   hasPlantillas,
+  disponibleParaTurnos = true,
 }) => {
   return (
     <>
@@ -64,6 +65,12 @@ const HorariosHeaderToolbar = ({
           </Tooltip>
         </Box>
       </Box>
+
+      {disponibleParaTurnos === false && (
+        <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+          Tu agenda está pausada para nuevas reservas (<strong>No disponible para turnos</strong> desde el panel principal). Tus horarios siguen guardados acá, pero no se ofrecen a pacientes ni secretaría hasta que la reactives.
+        </Alert>
+      )}
 
       {success && (
         <Alert

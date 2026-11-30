@@ -126,3 +126,32 @@ test('computeCalendarTimeBounds expands outside default 07:00-21:00 window when 
     }
   );
 });
+
+test('prefers persisted turno.duracionMinutos and hides overlapping free slots', () => {
+  const turnos = [
+    {
+      id: 't-45',
+      pacienteNombre: 'Sofía Paz',
+      fechaHora: '2026-12-08T09:00:00',
+      duracionMinutos: 45,
+      estado: 'CONFIRMADO',
+    },
+  ];
+  const slots = [
+    { id: 301, fecha: '2026-12-08', horaInicio: '09:30', horaFin: '10:00', duracionMinutos: 30 },
+    { id: 302, fecha: '2026-12-08', horaInicio: '09:45', horaFin: '10:15', duracionMinutos: 30 },
+  ];
+
+  const { events, counts } = buildDoctorCalendarEvents({
+    turnos,
+    slots,
+    filtro: AGENDA_FILTERS.TODOS,
+  });
+
+  const t = events.find((e) => e.id === 'turno-t-45');
+  assert.equal(t.end, '2026-12-08T09:45:00');
+  assert.equal(t.extendedProps.duracionMinutos, 45);
+  assert.equal(events.find((e) => e.id === 'slot-301'), undefined);
+  assert.ok(events.find((e) => e.id === 'slot-302'));
+  assert.deepEqual(counts, { todos: 2, reservados: 1, libres: 1 });
+});

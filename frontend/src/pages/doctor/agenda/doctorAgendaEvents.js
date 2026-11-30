@@ -115,7 +115,7 @@ export const buildDoctorCalendarEvents = ({
     });
   }
 
-  const occupiedKeys = new Set();
+  const occupiedRanges = [];
   const turnoEvents = [];
 
   if (Array.isArray(turnos)) {
@@ -126,15 +126,19 @@ export const buildDoctorCalendarEvents = ({
       if (!fecha || !hora || !startIso) return;
 
       const key = buildSlotKey(fecha, hora);
-      occupiedKeys.add(key);
-
       const matchingSlot = slotByKey.get(key);
       const duracionMinutos =
-        matchingSlot && Number(matchingSlot.duracionMinutos) > 0
-          ? Number(matchingSlot.duracionMinutos)
-          : DEFAULT_TURNO_DURATION_MINUTES;
+        Number(turno.duracionMinutos) > 0
+          ? Number(turno.duracionMinutos)
+          : matchingSlot && Number(matchingSlot.duracionMinutos) > 0
+            ? Number(matchingSlot.duracionMinutos)
+            : DEFAULT_TURNO_DURATION_MINUTES;
 
-      const endIso = dayjs(startIso).add(duracionMinutos, 'minute').format('YYYY-MM-DDTHH:mm:ss');
+      const startMs = dayjs(startIso).valueOf();
+      const endObj = dayjs(startIso).add(duracionMinutos, 'minute');
+      const endIso = endObj.format('YYYY-MM-DDTHH:mm:ss');
+      occupiedRanges.push({ startMs, endMs: endObj.valueOf() });
+
       const statusMeta = getStatusMeta(turno.estado);
       const colors = statusMeta[paletteKey];
 
@@ -166,11 +170,6 @@ export const buildDoctorCalendarEvents = ({
       const horaInicio = normalizeTimeString(slot.horaInicio);
       if (!fecha || !horaInicio) return;
 
-      const key = buildSlotKey(fecha, horaInicio);
-      if (occupiedKeys.has(key)) {
-        return; // Occupied by an active appointment
-      }
-
       const startIso = `${fecha}T${horaInicio}:00`;
       const horaFin = normalizeTimeString(slot.horaFin);
       const duracionMinutos =
@@ -178,6 +177,15 @@ export const buildDoctorCalendarEvents = ({
       const endIso = horaFin
         ? `${fecha}T${horaFin}:00`
         : dayjs(startIso).add(duracionMinutos, 'minute').format('YYYY-MM-DDTHH:mm:ss');
+
+      const slotStartMs = dayjs(startIso).valueOf();
+      const slotEndMs = dayjs(endIso).valueOf();
+      const overlapsOccupied = occupiedRanges.some(
+        (r) => slotStartMs < r.endMs && r.startMs < slotEndMs
+      );
+      if (overlapsOccupied) {
+        return; // Occupied or overlapped by an active appointment
+      }
 
       const statusMeta = STATUS_META.LIBRE;
       const colors = statusMeta[paletteKey];

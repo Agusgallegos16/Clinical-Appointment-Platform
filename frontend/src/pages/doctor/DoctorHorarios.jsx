@@ -27,6 +27,7 @@ const DoctorHorarios = () => {
         onOpenManualWizard={h.handleOpenManualWizard}
         onOpenTemplateWizard={h.handleOpenTemplateWizard}
         hasPlantillas={h.plantillas.length > 0}
+        disponibleParaTurnos={h.doctorInfo?.disponibleParaTurnos}
       />
 
       {/* CALENDARIO UNIFICADO FULLCALENDAR V6 Y LISTADO DE FRANJAS */}
