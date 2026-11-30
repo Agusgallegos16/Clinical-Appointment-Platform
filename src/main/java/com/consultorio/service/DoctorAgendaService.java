@@ -59,7 +59,7 @@ public class DoctorAgendaService {
         Doctor doctor = doctorRepository.findById(doctorId)
                 .orElseThrow(() -> new IllegalArgumentException("Doctor no encontrado con ID: " + doctorId));
         securityUtils.verificarAccesoDoctor(doctor, false);
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
 
         if (dto.getFecha() != null && dto.getFecha().isBefore(hoy)) {
             throw new IllegalArgumentException("No se pueden configurar horarios para fechas pasadas.");
@@ -117,7 +117,7 @@ public class DoctorAgendaService {
                 .orElseThrow(() -> new IllegalArgumentException("Horario no encontrado con ID: " + horarioId));
         securityUtils.verificarAccesoDoctor(horario.getDoctor(), false);
 
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
 
         if (dto.getFecha() != null && dto.getFecha().isBefore(hoy)) {
             throw new IllegalArgumentException("No se pueden configurar horarios para fechas pasadas.");
@@ -311,6 +311,12 @@ public class DoctorAgendaService {
         return slotHorarioRepository.existsByDoctorIdAndFechaAndHoraInicio(doctorId, fecha, horaInicio);
     }
 
+    public boolean existeSlotActivoParaEspecialidad(UUID doctorId, LocalDate fecha, LocalTime horaInicio, Long especialidadId) {
+        return slotHorarioRepository.findByDoctorIdAndFecha(doctorId, fecha).stream()
+                .anyMatch(s -> horaInicio.equals(s.getHoraInicio())
+                        && (s.getEspecialidad() == null || s.getEspecialidad().getId().equals(especialidadId)));
+    }
+
     private void eliminarSlotsDeHorario(HorarioAtencion horario) {
         if (horario.getFecha() != null) {
             List<SlotHorario> slots = slotHorarioRepository.findByDoctorIdAndFecha(horario.getDoctor().getId(), horario.getFecha());
@@ -319,7 +325,8 @@ public class DoctorAgendaService {
                     .collect(Collectors.toList());
             slotHorarioRepository.deleteAll(aBorrar);
         } else if (horario.getDiaSemana() != null) {
-            LocalDate inicio = (horario.getFechaDesde() != null && !horario.getFechaDesde().isBefore(LocalDate.now())) ? horario.getFechaDesde() : LocalDate.now();
+            LocalDate hoy = LocalDate.now(clock);
+            LocalDate inicio = (horario.getFechaDesde() != null && !horario.getFechaDesde().isBefore(hoy)) ? horario.getFechaDesde() : hoy;
             LocalDate fin = (horario.getFechaHasta() != null) ? horario.getFechaHasta() : inicio.plusWeeks(8);
             for (LocalDate date = inicio; !date.isAfter(fin); date = date.plusDays(1)) {
                 if (mapearDiaSemana(date.getDayOfWeek()) == horario.getDiaSemana()) {
@@ -338,7 +345,8 @@ public class DoctorAgendaService {
         if (fecha != null) {
             fechasAEvaluar.add(fecha);
         } else if (diaSemana != null) {
-            LocalDate inicio = (fechaDesde != null && !fechaDesde.isBefore(LocalDate.now())) ? fechaDesde : LocalDate.now();
+            LocalDate hoy = LocalDate.now(clock);
+            LocalDate inicio = (fechaDesde != null && !fechaDesde.isBefore(hoy)) ? fechaDesde : hoy;
             LocalDate fin = (fechaHasta != null) ? fechaHasta : inicio.plusWeeks(8);
             for (LocalDate date = inicio; !date.isAfter(fin); date = date.plusDays(1)) {
                 if (mapearDiaSemana(date.getDayOfWeek()) == diaSemana) {
@@ -411,7 +419,8 @@ public class DoctorAgendaService {
     }
 
     private void instanciarSlotsSemanales(Doctor doctor, DiaSemana diaSemana, LocalTime horaInicio, LocalTime horaFin, int duracionMinutos, Especialidad especialidad, LocalDate fechaDesde, LocalDate fechaHasta) {
-        LocalDate inicio = (fechaDesde != null && !fechaDesde.isBefore(LocalDate.now())) ? fechaDesde : LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
+        LocalDate inicio = (fechaDesde != null && !fechaDesde.isBefore(hoy)) ? fechaDesde : hoy;
         LocalDate fin = (fechaHasta != null) ? fechaHasta : inicio.plusWeeks(8);
 
         for (LocalDate date = inicio; !date.isAfter(fin); date = date.plusDays(1)) {

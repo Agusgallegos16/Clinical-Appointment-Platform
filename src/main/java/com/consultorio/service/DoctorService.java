@@ -268,6 +268,11 @@ public class DoctorService {
         return doctorAgendaService.existeSlotActivo(doctorId, fecha, horaInicio);
     }
 
+    @Transactional(readOnly = true)
+    public boolean existeSlotActivoParaEspecialidad(UUID doctorId, LocalDate fecha, LocalTime horaInicio, Long especialidadId) {
+        return doctorAgendaService.existeSlotActivoParaEspecialidad(doctorId, fecha, horaInicio, especialidadId);
+    }
+
     @Scheduled(cron = "0 0 3 * * ?")
     @Transactional
     public void limpiarDoctoresExpirados() {

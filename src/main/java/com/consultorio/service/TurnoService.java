@@ -105,7 +105,7 @@ public class TurnoService {
 
     @Transactional
     public TurnoResponseDTO reservarTurno(TurnoReservaDTO dto) {
-        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now())) {
+        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now(clock))) {
             throw new IllegalArgumentException("No se pueden reservar turnos para fechas o momentos del pasado.");
         }
 
@@ -128,6 +128,13 @@ public class TurnoService {
             throw new AccessDeniedException("Acceso denegado: No tiene permisos para agendar turnos a nombre de este paciente.");
         }
 
+        if (!esAdmin && !esSecretaria && doctor.isTieneAdvertenciaBloqueante()) {
+            String msgBloqueo = (doctor.getMensajeAdvertenciaBloqueante() != null && !doctor.getMensajeAdvertenciaBloqueante().isBlank())
+                    ? doctor.getMensajeAdvertenciaBloqueante().trim()
+                    : "Este profesional no admite autogestión de turnos en este momento. Por favor comuníquese con secretaría.";
+            throw new IllegalStateException(msgBloqueo);
+        }
+
         if (!paciente.isPerfilCompleto()) {
             throw new PerfilIncompletoException(
                     "El perfil del paciente debe estar completo (DNI, teléfono y fecha de nacimiento) para poder reservar un turno.",
@@ -139,7 +146,7 @@ public class TurnoService {
 
         Turno guardado;
         try {
-            guardado = turnoRepository.save(turno);
+            guardado = turnoRepository.saveAndFlush(turno);
         } catch (org.springframework.dao.DataIntegrityViolationException dive) {
             throw new IllegalStateException("El horario seleccionado acaba de ser reservado por otro usuario. Por favor elija otro turno disponible.");
         }
@@ -154,7 +161,7 @@ public class TurnoService {
 
     @Transactional
     public TurnoResponseDTO reservarTurnoSecretaria(TurnoReservaSecretariaDTO dto) {
-        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now())) {
+        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now(clock))) {
             throw new IllegalArgumentException("No se pueden reservar turnos para fechas o momentos del pasado.");
         }
 
@@ -169,7 +176,7 @@ public class TurnoService {
 
         Turno guardado;
         try {
-            guardado = turnoRepository.save(turno);
+            guardado = turnoRepository.saveAndFlush(turno);
         } catch (org.springframework.dao.DataIntegrityViolationException dive) {
             throw new IllegalStateException("El horario seleccionado acaba de ser reservado por otro usuario. Por favor elija otro turno disponible.");
         }
@@ -215,7 +222,7 @@ public class TurnoService {
 
         // Regla de Negocio: Anticipación Mínima (24 horas) para cancelaciones de Pacientes
         if (!esStaff) {
-            LocalDateTime ahora = LocalDateTime.now();
+            LocalDateTime ahora = LocalDateTime.now(clock);
             LocalDateTime fechaHoraTurno = turno.getFechaHora();
             if (fechaHoraTurno == null || fechaHoraTurno.isBefore(ahora.plusHours(24))) {
                 String mensaje = String.format(
@@ -302,7 +309,7 @@ public class TurnoService {
                 .orElseThrow(() -> new IllegalArgumentException("Turno no encontrado con ID: " + turnoId));
         securityUtils.verificarAccesoDoctor(turno.getDoctor(), false);
 
-        turno.transicionarA(nuevoEstado);
+        turno.transicionarA(nuevoEstado, LocalDateTime.now(clock));
         Turno actualizado = turnoRepository.save(turno);
         if (auditLogService != null) {
             String actorRole = securityUtils.esAdmin() ? "ADMIN" : "DOCTOR";
@@ -514,6 +521,12 @@ public class TurnoService {
                 doctorService.existeSlotActivo(doctor.getId(), fechaHora.toLocalDate(), fechaHora.toLocalTime());
         if (!slotConfigurado) {
             throw new IllegalStateException("El horario seleccionado ya no se encuentra configurado o fue deshabilitado por el profesional.");
+        }
+
+        boolean slotCompatibleEspecialidad = doctorService.existeSlotActivoParaEspecialidad(
+                doctor.getId(), fechaHora.toLocalDate(), fechaHora.toLocalTime(), especialidad.getId());
+        if (!slotCompatibleEspecialidad) {
+            throw new IllegalStateException("El horario seleccionado no está habilitado para la especialidad " + especialidad.getNombre() + ".");
         }
 
         boolean poseeOS = tieneOS != null && tieneOS;

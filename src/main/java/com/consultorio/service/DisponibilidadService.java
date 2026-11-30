@@ -52,17 +52,27 @@ public class DisponibilidadService {
             return Collections.emptyList();
         }
 
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        if (fecha == null || fecha.isBefore(ahora.toLocalDate())) {
+            return Collections.emptyList();
+        }
+
         Set<LocalTime> horasOcupadas = turnoService.obtenerHorasOcupadasDoctor(doctorId, fecha);
 
         List<SlotHorario> slotsDoctor = doctorService.obtenerSlotsDoctorPorFecha(doctorId, fecha);
 
         List<SlotHorario> slotsFiltrados = slotsDoctor.stream()
                 .filter(s -> esSlotCompatibleConEspecialidad(s, especialidadId))
+                .sorted(Comparator.comparing(SlotHorario::getHoraInicio))
                 .collect(Collectors.toList());
 
+        Set<LocalTime> horasAgregadas = new java.util.HashSet<>();
         List<SlotDisponibilidadDTO> resultado = new ArrayList<>();
         for (SlotHorario s : slotsFiltrados) {
-            boolean disponible = !horasOcupadas.contains(s.getHoraInicio());
+            LocalDateTime fechaHoraSlot = LocalDateTime.of(fecha, s.getHoraInicio());
+            boolean disponible = fechaHoraSlot.isAfter(ahora)
+                    && !horasOcupadas.contains(s.getHoraInicio())
+                    && horasAgregadas.add(s.getHoraInicio());
             if (disponible) {
                 resultado.add(SlotDisponibilidadDTO.builder()
                         .id(s.getId())
@@ -74,7 +84,6 @@ public class DisponibilidadService {
             }
         }
 
-        resultado.sort(Comparator.comparing(SlotDisponibilidadDTO::getHora));
         return resultado;
     }
 
