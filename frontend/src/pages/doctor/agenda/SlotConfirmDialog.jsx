@@ -48,7 +48,7 @@ const SlotConfirmDialog = ({
       </DialogTitle>
       <DialogContent dividers>
         <Typography variant="body2" color="text.secondary" mb={2}>
-          Este horario dejará de estar disponible para que los pacientes o secretaría puedan reservarlo.
+          Este horario dejará de estar disponible para que los pacientes puedan reservarlo.
         </Typography>
 
         {slotInfo && (

@@ -24,7 +24,7 @@ const HorariosHeaderToolbar = ({
       >
         <Box>
           <Typography variant="h4" fontWeight={700} color="primary" mb={0.5}>
-            Gestión de Horarios y Calendario
+            Horarios y Calendario
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Configurá tus franjas de atención y visualizá tus turnos reservados junto a tus horarios libres.
