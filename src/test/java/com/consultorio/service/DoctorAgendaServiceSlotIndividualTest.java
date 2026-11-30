@@ -3,6 +3,7 @@ package com.consultorio.service;
 import com.consultorio.domain.Doctor;
 import com.consultorio.domain.Especialidad;
 import com.consultorio.domain.EstadoTurno;
+import com.consultorio.domain.Turno;
 import com.consultorio.domain.SlotHorario;
 import com.consultorio.dto.CrearSlotIndividualDTO;
 import com.consultorio.repository.DoctorRepository;
@@ -120,12 +121,12 @@ class DoctorAgendaServiceSlotIndividualTest {
 
         stubDoctorFound();
         when(slotHorarioRepository.findByDoctorIdAndFecha(doctorId, dto.getFecha())).thenReturn(Collections.emptyList());
-        when(turnoRepository.existsByDoctorIdAndFechaHoraGreaterThanEqualAndFechaHoraLessThanAndEstadoNot(
-                doctorId,
-                LocalDateTime.of(2026, 11, 20, 14, 0),
-                LocalDateTime.of(2026, 11, 20, 14, 30),
-                EstadoTurno.CANCELADO))
-                .thenReturn(false);
+        when(turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
+                eq(doctorId),
+                eq(LocalDateTime.of(2026, 11, 20, 0, 0)),
+                eq(LocalDateTime.of(2026, 11, 20, 23, 59, 59)),
+                eq(EstadoTurno.CANCELADO)))
+                .thenReturn(Collections.emptyList());
         when(slotHorarioRepository.save(any(SlotHorario.class))).thenAnswer(inv -> {
             SlotHorario s = inv.getArgument(0);
             s.setId(77L);
@@ -161,9 +162,9 @@ class DoctorAgendaServiceSlotIndividualTest {
         stubDoctorFound();
         when(especialidadService.buscarPorId(1L)).thenReturn(Optional.of(cardiologia));
         when(slotHorarioRepository.findByDoctorIdAndFecha(doctorId, dto.getFecha())).thenReturn(Collections.emptyList());
-        when(turnoRepository.existsByDoctorIdAndFechaHoraGreaterThanEqualAndFechaHoraLessThanAndEstadoNot(
+        when(turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
                 eq(doctorId), any(), any(), eq(EstadoTurno.CANCELADO)))
-                .thenReturn(false);
+                .thenReturn(Collections.emptyList());
         when(slotHorarioRepository.save(any(SlotHorario.class))).thenAnswer(inv -> inv.getArgument(0));
 
         SlotHorario created = doctorAgendaService.crearSlotIndividual(doctorId, dto);
@@ -281,12 +282,17 @@ class DoctorAgendaServiceSlotIndividualTest {
 
         stubDoctorFound();
         when(slotHorarioRepository.findByDoctorIdAndFecha(doctorId, dto.getFecha())).thenReturn(Collections.emptyList());
-        when(turnoRepository.existsByDoctorIdAndFechaHoraGreaterThanEqualAndFechaHoraLessThanAndEstadoNot(
-                doctorId,
-                LocalDateTime.of(2026, 11, 21, 9, 45),
-                LocalDateTime.of(2026, 11, 21, 10, 15),
-                EstadoTurno.CANCELADO))
-                .thenReturn(true);
+        Turno turnoOrfanado = Turno.builder()
+                .fechaHora(LocalDateTime.of(2026, 11, 21, 10, 0))
+                .duracionMinutos(30)
+                .estado(EstadoTurno.CONFIRMADO)
+                .build();
+        when(turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
+                eq(doctorId),
+                eq(LocalDateTime.of(2026, 11, 21, 0, 0)),
+                eq(LocalDateTime.of(2026, 11, 21, 23, 59, 59)),
+                eq(EstadoTurno.CANCELADO)))
+                .thenReturn(List.of(turnoOrfanado));
 
         assertThrows(IllegalStateException.class, () -> doctorAgendaService.crearSlotIndividual(doctorId, dto));
         verify(slotHorarioRepository, never()).save(any());

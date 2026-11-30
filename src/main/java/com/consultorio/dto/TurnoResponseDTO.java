@@ -21,6 +21,7 @@ public class TurnoResponseDTO {
     private Long especialidadId;
     private String especialidadNombre;
     private LocalDateTime fechaHora;
+    private Integer duracionMinutos;
     private EstadoTurno estado;
     private String motivoConsulta;
     private String motivoCancelacion;

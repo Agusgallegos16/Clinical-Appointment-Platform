@@ -50,6 +50,12 @@ public interface TurnoRepository extends JpaRepository<Turno, UUID>, JpaSpecific
     List<Turno> findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
             UUID doctorId, LocalDateTime desde, LocalDateTime hasta, EstadoTurno estadoNoDeseado);
 
+    List<Turno> findByPacienteIdAndFechaHoraBetweenAndEstadoNot(
+            UUID pacienteId, LocalDateTime desde, LocalDateTime hasta, EstadoTurno estadoNoDeseado);
+
+    List<Turno> findByDoctorIdAndFechaHoraGreaterThanEqualAndEstadoNot(
+            UUID doctorId, LocalDateTime desde, EstadoTurno estadoNoDeseado);
+
     @EntityGraph(attributePaths = {"paciente", "doctor", "especialidad"})
     List<Turno> findByDoctorIdAndFechaHoraBetweenAndEstadoNotOrderByFechaHoraAsc(
             UUID doctorId, LocalDateTime desde, LocalDateTime hasta, EstadoTurno estadoNoDeseado);

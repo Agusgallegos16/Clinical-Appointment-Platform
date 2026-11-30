@@ -273,6 +273,11 @@ public class DoctorService {
         return doctorAgendaService.existeSlotActivoParaEspecialidad(doctorId, fecha, horaInicio, especialidadId);
     }
 
+    @Transactional(readOnly = true)
+    public Optional<SlotHorario> buscarSlotCompatible(UUID doctorId, LocalDate fecha, LocalTime horaInicio, Long especialidadId) {
+        return doctorAgendaService.buscarSlotCompatible(doctorId, fecha, horaInicio, especialidadId);
+    }
+
     @Scheduled(cron = "0 0 3 * * ?")
     @Transactional
     public void limpiarDoctoresExpirados() {

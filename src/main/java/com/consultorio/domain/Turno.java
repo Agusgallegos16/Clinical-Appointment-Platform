@@ -45,6 +45,18 @@ public class Turno {
     @Column(nullable = false)
     private LocalDateTime fechaHora;
 
+    @Column(name = "duracion_minutos")
+    @Builder.Default
+    private Integer duracionMinutos = 30;
+
+    public int getDuracionMinutosEfectiva() {
+        return (duracionMinutos != null && duracionMinutos > 0) ? duracionMinutos : 30;
+    }
+
+    public LocalDateTime getFechaHoraFin() {
+        return fechaHora != null ? fechaHora.plusMinutes(getDuracionMinutosEfectiva()) : null;
+    }
+
     @NotNull(message = "El estado es obligatorio")
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
