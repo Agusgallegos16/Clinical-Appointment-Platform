@@ -1,36 +1,59 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { useAuth } from '../../../../context/AuthContext';
 import { doctorService } from '../../../../api/doctorService';
-import {
-  diasSemanaEnum,
-  diasNombreEs,
-  normalizeFecha,
-  normalizeHora,
-  getSpecialtyColorPalette,
-  generateTimeSlots,
-} from '../utils/horariosFormatters';
+import { turnoService } from '../../../../api/turnoService';
+import { isCancel } from '../../../../api/axiosClient';
+import { normalizeFecha, normalizeHora } from '../utils/horariosFormatters';
+
+const getMondayOf = (dateLike) => {
+  const d = dayjs(dateLike).startOf('day');
+  const day = d.day(); // 0 = Sunday, 1 = Monday ...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  return d.add(diffToMonday, 'day');
+};
 
 export const useDoctorHorarios = () => {
   const { entidadId } = useAuth();
   const todayStr = dayjs().format('YYYY-MM-DD');
-  const now = dayjs();
-  const currentMinutesToday = now.hour() * 60 + now.minute();
+
+  const rangeAbortRef = useRef(null);
 
   const [doctorInfo, setDoctorInfo] = useState(null);
   const [horarios, setHorarios] = useState([]);
   const [plantillas, setPlantillas] = useState([]);
   const [slots, setSlots] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [turnos, setTurnos] = useState([]);
+  const [loadingHorarios, setLoadingHorarios] = useState(true);
+  const [loadingCalendar, setLoadingCalendar] = useState(true);
+  const [calendarError, setCalendarError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Pop-up modal centrado de error o advertencia
+  // Pop-up modal centrado de error o advertencia y alertas
   const [errorModal, setErrorModal] = useState('');
   const [errorModalTitle, setErrorModalTitle] = useState('Atención');
   const [success, setSuccess] = useState('');
+  const [toast, setToast] = useState({ open: false, message: '', severity: 'warning', key: 0 });
 
-  // Navegación de semana
-  const [currentWeekStart, setCurrentWeekStart] = useState(dayjs().startOf('week'));
+  // Rango visible sincronizado con FullCalendar
+  const [visibleRange, setVisibleRange] = useState(null);
+  const [currentWeekStart, setCurrentWeekStart] = useState(() => getMondayOf(dayjs()));
+
+  // Drawer lateral de turno + acciones de estado / cancelación
+  const [selectedTurnoId, setSelectedTurnoId] = useState(null);
+  const [selectedTurnoDuration, setSelectedTurnoDuration] = useState(30);
+  const [updatingTurnoId, setUpdatingTurnoId] = useState(null);
+
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [turnoACancelar, setTurnoACancelar] = useState(null);
+  const [motivoCancelacion, setMotivoCancelacion] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+
+  // Confirmación de deshabilitar slot libre
+  const [slotToDisable, setSlotToDisable] = useState(null);
+  const [slotDisableError, setSlotDisableError] = useState('');
+  const [submittingSlotDisable, setSubmittingSlotDisable] = useState(false);
 
   // WIZARD MODAL 1: AGREGAR FRANJA HORARIA MANUAL
   const [openManualWizard, setOpenManualWizard] = useState(false);
@@ -56,9 +79,7 @@ export const useDoctorHorarios = () => {
   const [fechaHastaAplicar, setFechaHastaAplicar] = useState('');
   const [applying, setApplying] = useState(false);
 
-  // Modales de bloqueo / edición / eliminación
-  const [selectedSlotBlock, setSelectedSlotBlock] = useState(null);
-  const [blocking, setBlocking] = useState(false);
+  // Modales de edición / eliminación / limpiar semana
   const [editingHorario, setEditingHorario] = useState(null);
   const [editFormData, setEditFormData] = useState({
     especialidadId: '',
@@ -75,31 +96,33 @@ export const useDoctorHorarios = () => {
   const [selectedHorarioDelete, setSelectedHorarioDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    if (entidadId) {
-      cargarPerfilDoctor();
-      cargarHorarios();
-      cargarPlantillas();
-      cargarSlots();
-    }
-  }, [entidadId, currentWeekStart]);
+  const triggerErrorModal = useCallback((msg, title = 'Conflicto de Horario') => {
+    setErrorModalTitle(title);
+    setErrorModal(msg);
+  }, []);
 
-  const cargarPerfilDoctor = async () => {
+  const mostrarToast = useCallback((message, severity = 'warning') => {
+    setToast({ open: true, message, severity, key: Date.now() });
+  }, []);
+
+  const cargarPerfilDoctor = useCallback(async () => {
+    if (!entidadId) return;
     try {
       const doc = await doctorService.obtenerPorId(entidadId);
       setDoctorInfo(doc);
       if (doc.especialidades && doc.especialidades.length > 0) {
-        setSelectedEspecialidadId(doc.especialidades[0].id);
+        setSelectedEspecialidadId((prev) => prev || doc.especialidades[0].id);
       }
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [entidadId]);
 
-  const cargarHorarios = async () => {
+  const cargarHorarios = useCallback(async () => {
+    if (!entidadId) return;
     try {
       const data = await doctorService.obtenerHorarios(entidadId);
-      const normalized = data.map((h) => ({
+      const normalized = (Array.isArray(data) ? data : []).map((h) => ({
         ...h,
         fecha: normalizeFecha(h.fecha),
         fechaDesde: normalizeFecha(h.fechaDesde),
@@ -111,182 +134,251 @@ export const useDoctorHorarios = () => {
     } catch (err) {
       triggerErrorModal('Error al obtener la lista de horarios.', 'Error de Carga');
     } finally {
-      setLoading(false);
+      setLoadingHorarios(false);
     }
-  };
+  }, [entidadId, triggerErrorModal]);
 
-  const cargarPlantillas = async () => {
+  const cargarPlantillas = useCallback(async () => {
+    if (!entidadId) return;
     try {
       const data = await doctorService.listarPlantillas(entidadId);
-      setPlantillas(data);
+      setPlantillas(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [entidadId]);
 
-  const cargarSlots = async () => {
-    try {
-      const desdeStr = currentWeekStart.format('YYYY-MM-DD');
-      const hastaStr = currentWeekStart.add(6, 'day').format('YYYY-MM-DD');
-      const data = await doctorService.obtenerSlots(entidadId, desdeStr, hastaStr);
-      setSlots(data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  const cargarCalendarioRango = useCallback(
+    async (desde, hasta) => {
+      if (!entidadId || !desde || !hasta) return;
 
-  const triggerErrorModal = (msg, title = 'Conflicto de Horario') => {
-    setErrorModalTitle(title);
-    setErrorModal(msg);
-  };
-
-  const timeSlots = useMemo(() => generateTimeSlots(), []);
-
-  const weekDaysWithDates = useMemo(() => {
-    const todayStart = dayjs().startOf('day');
-
-    return [0, 1, 2, 3, 4, 5, 6].map((offset) => {
-      const dateObj = currentWeekStart.add(offset, 'day');
-      const isPastDay = dateObj.isBefore(todayStart);
-      const isTodayDay = dateObj.isSame(todayStart, 'day');
-
-      return {
-        dayNum: offset,
-        enumName: diasSemanaEnum[offset],
-        nameEs: diasNombreEs[offset],
-        dateStr: dateObj.format('YYYY-MM-DD'),
-        formattedHeader: `${diasNombreEs[offset]} ${dateObj.format('DD/MM')}`,
-        isPastDay,
-        isTodayDay,
-      };
-    });
-  }, [currentWeekStart]);
-
-  const weekSlotsByDate = useMemo(() => {
-    const slotsMap = {};
-
-    weekDaysWithDates.forEach((dayInfo) => {
-      const { dateStr } = dayInfo;
-      slotsMap[dateStr] = [];
-    });
-
-    slots.forEach((s) => {
-      const dateStr = normalizeFecha(s.fecha);
-      if (slotsMap[dateStr]) {
-        const startText = normalizeHora(s.horaInicio);
-        const endText = normalizeHora(s.horaFin);
-        const startMinutes = dayjs(`${dateStr}T${startText}`).hour() * 60 + dayjs(`${dateStr}T${startText}`).minute();
-        const endMinutes = dayjs(`${dateStr}T${endText}`).hour() * 60 + dayjs(`${dateStr}T${endText}`).minute();
-
-        const espNombre = s.especialidad ? s.especialidad.nombre : null;
-        const espId = s.especialidad ? s.especialidad.id : null;
-        const colorPalette = getSpecialtyColorPalette(espId);
-
-        slotsMap[dateStr].push({
-          slotId: s.id,
-          id: `slot-${s.id}`,
-          originalData: s,
-          dateStr,
-          isPuntual: s.esPuntual,
-          startText,
-          endText,
-          startMinutes,
-          endMinutes,
-          durationMinutes: s.duracionMinutos || 30,
-          especialidadNombre: espNombre,
-          colorPalette,
-        });
+      if (rangeAbortRef.current) {
+        rangeAbortRef.current.abort();
       }
-    });
+      const controller = new AbortController();
+      rangeAbortRef.current = controller;
 
-    Object.keys(slotsMap).forEach((d) => {
-      slotsMap[d].sort((a, b) => a.startMinutes - b.startMinutes);
-    });
-
-    return slotsMap;
-  }, [slots, weekDaysWithDates]);
-
-  const coveredRowsByDate = useMemo(() => {
-    const map = {};
-    weekDaysWithDates.forEach((d) => {
-      map[d.dateStr] = new Set();
-    });
-
-    weekDaysWithDates.forEach((dayInfo) => {
-      const dateStr = dayInfo.dateStr;
-      const daySlots = weekSlotsByDate[dateStr] || [];
-      if (daySlots.length === 0) return;
-
-      timeSlots.forEach((timeStr) => {
-        const rowStartMin = parseInt(timeStr.split(':')[0], 10) * 60 + parseInt(timeStr.split(':')[1], 10);
-        const rowEndMin = rowStartMin + 30;
-
-        const startingSlots = daySlots.filter((s) => s.startMinutes >= rowStartMin && s.startMinutes < rowEndMin);
-
-        if (startingSlots.length > 0) {
-          const maxEndMin = Math.max(...startingSlots.map((s) => s.endMinutes));
-
-          for (let checkMin = rowStartMin + 30; checkMin < maxEndMin; checkMin += 30) {
-            const hasNextStarting = daySlots.some((s) => s.startMinutes >= checkMin && s.startMinutes < checkMin + 30);
-            if (!hasNextStarting) {
-              map[dateStr].add(checkMin);
-            } else {
-              break;
-            }
-          }
+      setLoadingCalendar(true);
+      setCalendarError('');
+      try {
+        const [dataTurnos, dataSlots] = await Promise.all([
+          doctorService.obtenerAgendaRango(entidadId, desde, hasta, { signal: controller.signal }),
+          doctorService.obtenerSlots(entidadId, desde, hasta, { signal: controller.signal }),
+        ]);
+        setTurnos(Array.isArray(dataTurnos) ? dataTurnos : []);
+        setSlots(Array.isArray(dataSlots) ? dataSlots : []);
+      } catch (err) {
+        if (isCancel(err)) return;
+        console.error('Error al cargar calendario de horarios:', err);
+        const msg =
+          err.response?.data?.mensaje ||
+          err.response?.data?.message ||
+          'No se pudieron cargar los turnos y horarios para el período seleccionado.';
+        setCalendarError(msg);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingCalendar(false);
         }
-      });
+      }
+    },
+    [entidadId]
+  );
+
+  // Carga inicial de datos de configuración del doctor (solo cambia si cambia entidadId)
+  useEffect(() => {
+    if (!entidadId) return;
+    cargarPerfilDoctor();
+    cargarHorarios();
+    cargarPlantillas();
+  }, [entidadId, cargarPerfilDoctor, cargarHorarios, cargarPlantillas]);
+
+  // Carga reactiva del rango visible del calendario
+  useEffect(() => {
+    if (!visibleRange) return;
+    cargarCalendarioRango(visibleRange.desde, visibleRange.hasta);
+  }, [visibleRange, cargarCalendarioRango]);
+
+  useEffect(() => {
+    return () => {
+      if (rangeAbortRef.current) {
+        rangeAbortRef.current.abort();
+      }
+    };
+  }, []);
+
+  const recargarCalendarioActual = useCallback(() => {
+    if (visibleRange) {
+      cargarCalendarioRango(visibleRange.desde, visibleRange.hasta);
+    }
+  }, [visibleRange, cargarCalendarioRango]);
+
+  const handleVisibleRangeChange = useCallback((desde, hasta, referenceDate = null) => {
+    setVisibleRange((prev) => {
+      if (prev && prev.desde === desde && prev.hasta === hasta) {
+        return prev;
+      }
+      return { desde, hasta };
     });
 
-    return map;
-  }, [weekDaysWithDates, weekSlotsByDate, timeSlots]);
+    const anchor = referenceDate ? dayjs(referenceDate) : dayjs(desde);
+    if (anchor.isValid()) {
+      setCurrentWeekStart(getMondayOf(anchor));
+    }
+  }, []);
 
-  const horariosVisiblesEnSemana = useMemo(() => {
-    const weekStart = currentWeekStart.startOf('day');
-    const weekEnd = currentWeekStart.add(6, 'day').endOf('day');
+  const horariosVisiblesEnPeriodo = useMemo(() => {
+    const periodStart = visibleRange
+      ? dayjs(visibleRange.desde).startOf('day')
+      : currentWeekStart.startOf('day');
+    const periodEnd = visibleRange
+      ? dayjs(visibleRange.hasta).endOf('day')
+      : currentWeekStart.add(6, 'day').endOf('day');
 
     const diasOrden = {
-      DOMINGO: 0,
       LUNES: 1,
       MARTES: 2,
       MIERCOLES: 3,
       JUEVES: 4,
       VIERNES: 5,
       SABADO: 6,
+      DOMINGO: 7,
     };
 
     const filtrados = horarios.filter((h) => {
       if (h.fecha) {
         const f = dayjs(h.fecha);
-        return (f.isAfter(weekStart) || f.isSame(weekStart, 'day')) &&
-               (f.isBefore(weekEnd) || f.isSame(weekEnd, 'day'));
-      } else if (h.diaSemana) {
-        if (h.fechaDesde && dayjs(h.fechaDesde).isAfter(weekEnd, 'day')) return false;
-        if (h.fechaHasta && dayjs(h.fechaHasta).isBefore(weekStart, 'day')) return false;
+        return (
+          (f.isAfter(periodStart) || f.isSame(periodStart, 'day')) &&
+          (f.isBefore(periodEnd) || f.isSame(periodEnd, 'day'))
+        );
+      }
+      if (h.diaSemana) {
+        if (h.fechaDesde && dayjs(h.fechaDesde).isAfter(periodEnd, 'day')) return false;
+        if (h.fechaHasta && dayjs(h.fechaHasta).isBefore(periodStart, 'day')) return false;
         return true;
       }
       return true;
     });
 
     return filtrados.sort((a, b) => {
-      const diaA = a.fecha ? dayjs(a.fecha).day() : (diasOrden[a.diaSemana] ?? 0);
-      const diaB = b.fecha ? dayjs(b.fecha).day() : (diasOrden[b.diaSemana] ?? 0);
+      const diaA = a.fecha ? (dayjs(a.fecha).day() === 0 ? 7 : dayjs(a.fecha).day()) : (diasOrden[a.diaSemana] ?? 0);
+      const diaB = b.fecha ? (dayjs(b.fecha).day() === 0 ? 7 : dayjs(b.fecha).day()) : (diasOrden[b.diaSemana] ?? 0);
 
       if (diaA !== diaB) {
         return diaA - diaB;
       }
-
       return a.horaInicio.localeCompare(b.horaInicio);
     });
-  }, [horarios, currentWeekStart]);
+  }, [horarios, visibleRange, currentWeekStart]);
 
-  const totalTurnosSemana = useMemo(() => {
-    return Object.values(weekSlotsByDate).reduce((acc, arr) => acc + arr.length, 0);
-  }, [weekSlotsByDate]);
+  const selectedTurno = useMemo(() => {
+    if (!selectedTurnoId) return null;
+    return turnos.find((t) => t.id === selectedTurnoId) || null;
+  }, [turnos, selectedTurnoId]);
 
-  const handlePrevWeek = () => setCurrentWeekStart((prev) => prev.subtract(1, 'week'));
-  const handleNextWeek = () => setCurrentWeekStart((prev) => prev.add(1, 'week'));
-  const handleToday = () => setCurrentWeekStart(dayjs().startOf('week'));
+  // ACCIONES SOBRE TURNOS DESDE EL DRAWER
+  const handleSelectTurno = useCallback((turno, duracionMinutos = 30) => {
+    setSelectedTurnoId(turno?.id || null);
+    setSelectedTurnoDuration(duracionMinutos || 30);
+  }, []);
+
+  const handleCloseTurnoDrawer = useCallback(() => {
+    setSelectedTurnoId(null);
+  }, []);
+
+  const handleCambiarEstado = async (turnoId, nuevoEstado, fechaHora = null) => {
+    if (
+      (nuevoEstado === 'COMPLETADO' || nuevoEstado === 'AUSENTE') &&
+      fechaHora &&
+      dayjs(fechaHora).isAfter(dayjs())
+    ) {
+      mostrarToast('El horario del turno todavía no pasó. Volvé a intentarlo más tarde.', 'warning');
+      return;
+    }
+
+    setUpdatingTurnoId(turnoId);
+    try {
+      await turnoService.cambiarEstado(turnoId, nuevoEstado);
+      mostrarToast(
+        nuevoEstado === 'COMPLETADO'
+          ? 'Turno marcado como completado.'
+          : 'Turno marcado como ausente.',
+        'success'
+      );
+      recargarCalendarioActual();
+    } catch (err) {
+      const mensajeBackend = err.response?.data?.mensaje || err.response?.data?.message;
+      const esErrorRegla = err.response?.status >= 400 && err.response?.status < 500;
+      mostrarToast(
+        mensajeBackend || 'No se pudo actualizar el estado del turno.',
+        esErrorRegla ? 'warning' : 'error'
+      );
+    } finally {
+      setUpdatingTurnoId(null);
+    }
+  };
+
+  const handleOpenCancelDialog = (turno) => {
+    setTurnoACancelar(turno);
+    setMotivoCancelacion('');
+    setCancelError('');
+    setCancelDialogOpen(true);
+  };
+
+  const handleCloseCancelDialog = () => {
+    if (submittingCancel) return;
+    setCancelDialogOpen(false);
+    setTurnoACancelar(null);
+    setMotivoCancelacion('');
+    setCancelError('');
+  };
+
+  const handleConfirmarCancelacionDoctor = async () => {
+    if (!motivoCancelacion.trim()) {
+      setCancelError('La justificación de cancelación es obligatoria.');
+      return;
+    }
+
+    setSubmittingCancel(true);
+    setCancelError('');
+    try {
+      await turnoService.cancelarPorDoctor(turnoACancelar.id, motivoCancelacion.trim());
+      handleCloseCancelDialog();
+      setSelectedTurnoId(null);
+      mostrarToast('Turno cancelado correctamente.', 'success');
+      recargarCalendarioActual();
+    } catch (err) {
+      setCancelError(err.response?.data?.mensaje || 'Error al procesar la cancelación.');
+    } finally {
+      setSubmittingCancel(false);
+    }
+  };
+
+  // ACCIONES SOBRE SLOTS LIBRES
+  const handleSelectSlotLibre = useCallback((slotInfo) => {
+    setSlotDisableError('');
+    setSlotToDisable(slotInfo);
+  }, []);
+
+  const handleConfirmarDeshabilitarSlot = async () => {
+    if (!slotToDisable?.id) return;
+    setSubmittingSlotDisable(true);
+    setSlotDisableError('');
+    try {
+      await doctorService.eliminarSlot(slotToDisable.id);
+      setSlotToDisable(null);
+      mostrarToast('Horario libre deshabilitado.', 'success');
+      recargarCalendarioActual();
+    } catch (err) {
+      setSlotDisableError(
+        err.response?.data?.mensaje ||
+          err.response?.data?.message ||
+          'No se pudo deshabilitar el horario libre.'
+      );
+    } finally {
+      setSubmittingSlotDisable(false);
+    }
+  };
 
   // MÉTODOS DEL WIZARD MANUAL
   const handleOpenManualWizard = () => {
@@ -341,7 +433,7 @@ export const useDoctorHorarios = () => {
       setFechaHasta('');
       setFechaPuntual('');
       cargarHorarios();
-      cargarSlots();
+      recargarCalendarioActual();
     } catch (err) {
       const msg = err.response?.data?.mensaje || err.response?.data?.message || 'Error al guardar la franja horaria.';
       triggerErrorModal(msg, 'Conflicto de Horario');
@@ -400,7 +492,7 @@ export const useDoctorHorarios = () => {
       setFechaHastaAplicar('');
       setFechaAplicar('');
       cargarHorarios();
-      cargarSlots();
+      recargarCalendarioActual();
     } catch (err) {
       const msg = err.response?.data?.mensaje || err.response?.data?.message || 'Error al aplicar la plantilla.';
       triggerErrorModal(msg, 'Aplicar Plantilla');
@@ -409,6 +501,7 @@ export const useDoctorHorarios = () => {
     }
   };
 
+  // EDICIÓN / ELIMINACIÓN DE FRANJAS
   const handleOpenEditModal = (h) => {
     setEditingHorario(h);
     setEditFormData({
@@ -449,30 +542,12 @@ export const useDoctorHorarios = () => {
       setSuccess('¡Franja horaria actualizada correctamente!');
       setEditingHorario(null);
       cargarHorarios();
-      cargarSlots();
+      recargarCalendarioActual();
     } catch (err) {
       const msg = err.response?.data?.mensaje || err.response?.data?.message || 'Error al actualizar la franja horaria.';
       triggerErrorModal(msg, 'Conflicto de Horario');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleBloquearSlotIndividual = async () => {
-    if (!selectedSlotBlock) return;
-    setBlocking(true);
-    try {
-      if (selectedSlotBlock.slotId) {
-        await doctorService.eliminarSlot(selectedSlotBlock.slotId);
-      }
-      setSuccess(`¡Turno deshabilitado/eliminado con éxito!`);
-      setSelectedSlotBlock(null);
-      cargarSlots();
-    } catch (err) {
-      const msg = err.response?.data?.mensaje || err.response?.data?.message || 'No se pudo deshabilitar este turno individual.';
-      triggerErrorModal(msg, 'Deshabilitar Turno');
-    } finally {
-      setBlocking(false);
     }
   };
 
@@ -484,7 +559,7 @@ export const useDoctorHorarios = () => {
       setSelectedHorarioDelete(null);
       setSuccess('Franja horaria eliminada con éxito y sus turnos asociados fueron removidos.');
       cargarHorarios();
-      cargarSlots();
+      recargarCalendarioActual();
     } catch (err) {
       triggerErrorModal('No se pudo eliminar la franja horaria.', 'Eliminar Franja');
     } finally {
@@ -502,10 +577,12 @@ export const useDoctorHorarios = () => {
 
       await doctorService.limpiarHorariosSemana(entidadId, desdeStr, hastaStr);
 
-      setSuccess(`¡Se limpiaron todos los turnos para la semana del ${currentWeekStart.format('DD/MM')} al ${currentWeekStart.add(6, 'day').format('DD/MM')}!`);
+      setSuccess(
+        `¡Se limpiaron todos los turnos para la semana del ${currentWeekStart.format('DD/MM')} al ${currentWeekStart.add(6, 'day').format('DD/MM')}!`
+      );
       setShowClearWeekModal(false);
       cargarHorarios();
-      cargarSlots();
+      recargarCalendarioActual();
     } catch (err) {
       triggerErrorModal('Error al borrar los turnos de la semana visible.', 'Limpiar Semana');
     } finally {
@@ -526,18 +603,54 @@ export const useDoctorHorarios = () => {
 
   return {
     todayStr,
-    currentMinutesToday,
     doctorInfo,
     horarios,
     plantillas,
     slots,
-    loading,
+    turnos,
+    loadingHorarios,
+    loadingCalendar,
+    calendarError,
     saving,
     errorModal,
     setErrorModal,
     errorModalTitle,
     success,
+    setSuccess,
+    toast,
+    setToast,
+    visibleRange,
     currentWeekStart,
+    handleVisibleRangeChange,
+    recargarCalendarioActual,
+    horariosVisiblesEnPeriodo,
+
+    // Drawer + Turno actions
+    selectedTurno,
+    selectedTurnoDuration,
+    updatingTurnoId,
+    handleSelectTurno,
+    handleCloseTurnoDrawer,
+    handleCambiarEstado,
+    cancelDialogOpen,
+    turnoACancelar,
+    motivoCancelacion,
+    setMotivoCancelacion,
+    cancelError,
+    submittingCancel,
+    handleOpenCancelDialog,
+    handleCloseCancelDialog,
+    handleConfirmarCancelacionDoctor,
+
+    // Slot disable
+    slotToDisable,
+    setSlotToDisable,
+    slotDisableError,
+    submittingSlotDisable,
+    handleSelectSlotLibre,
+    handleConfirmarDeshabilitarSlot,
+
+    // Wizards & Franja management
     openManualWizard,
     setOpenManualWizard,
     activeStepManual,
@@ -575,9 +688,6 @@ export const useDoctorHorarios = () => {
     fechaHastaAplicar,
     setFechaHastaAplicar,
     applying,
-    selectedSlotBlock,
-    setSelectedSlotBlock,
-    blocking,
     editingHorario,
     setEditingHorario,
     editFormData,
@@ -588,17 +698,8 @@ export const useDoctorHorarios = () => {
     selectedHorarioDelete,
     setSelectedHorarioDelete,
     deleting,
-    timeSlots,
-    weekDaysWithDates,
-    weekSlotsByDate,
-    coveredRowsByDate,
-    horariosVisiblesEnSemana,
-    totalTurnosSemana,
     especialidadSeleccionadaNombre,
     plantillaSeleccionadaNombre,
-    handlePrevWeek,
-    handleNextWeek,
-    handleToday,
     handleOpenManualWizard,
     handleNextManual,
     handleBackManual,
@@ -609,7 +710,6 @@ export const useDoctorHorarios = () => {
     handleAplicarPlantillaWizard,
     handleOpenEditModal,
     handleSaveEditHorario,
-    handleBloquearSlotIndividual,
     handleConfirmEliminarHorario,
     handleLimpiarSemanaActual,
   };

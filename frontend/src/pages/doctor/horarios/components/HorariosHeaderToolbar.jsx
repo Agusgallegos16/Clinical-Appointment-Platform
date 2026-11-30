@@ -1,30 +1,67 @@
 import React from 'react';
-import { Box, Typography, Chip, Alert } from '@mui/material';
-import { Schedule as ScheduleIcon } from '@mui/icons-material';
+import { Alert, Box, Button, Typography } from '@mui/material';
+import {
+  Add as AddIcon,
+  EventNote as TemplateIcon,
+} from '@mui/icons-material';
 
-const HorariosHeaderToolbar = ({ totalTurnosSemana, success }) => {
+const HorariosHeaderToolbar = ({
+  success,
+  onClearSuccess,
+  onOpenManualWizard,
+  onOpenTemplateWizard,
+  hasPlantillas,
+}) => {
   return (
     <>
-      <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
+      <Box
+        display="flex"
+        justifyContent="space-between"
+        alignItems="flex-start"
+        flexWrap="wrap"
+        gap={2}
+        mb={2.5}
+      >
         <Box>
           <Typography variant="h4" fontWeight={700} color="primary" mb={0.5}>
-            Gestión de Horarios por Especialidad
+            Gestión de Horarios y Calendario
           </Typography>
-          <Typography variant="body1" color="text.secondary">
-            Configurá tus días y horarios de atención médica.
+          <Typography variant="body2" color="text.secondary">
+            Configurá tus franjas de atención y visualizá tus turnos reservados junto a tus horarios libres.
           </Typography>
         </Box>
 
-        <Chip
-          icon={<ScheduleIcon />}
-          label={`${totalTurnosSemana} turnos activos esta semana`}
-          color="primary"
-          sx={{ fontWeight: 700, fontSize: '0.95rem', py: 2, px: 1 }}
-        />
+        <Box display="flex" gap={1.25} flexWrap="wrap">
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<AddIcon />}
+            onClick={onOpenManualWizard}
+            sx={{ fontWeight: 700 }}
+          >
+            Agregar Franja
+          </Button>
+
+          {hasPlantillas && (
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<TemplateIcon />}
+              onClick={onOpenTemplateWizard}
+              sx={{ fontWeight: 700 }}
+            >
+              Aplicar Plantilla
+            </Button>
+          )}
+        </Box>
       </Box>
 
       {success && (
-        <Alert severity="success" sx={{ mb: 3 }}>
+        <Alert
+          severity="success"
+          onClose={onClearSuccess}
+          sx={{ mb: 2, borderRadius: 2 }}
+        >
           {success}
         </Alert>
       )}
