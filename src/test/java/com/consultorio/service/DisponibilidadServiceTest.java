@@ -73,15 +73,15 @@ class DisponibilidadServiceTest {
                 slot(14L, dic31, LocalTime.of(9, 0), cardiologia)
         );
 
-        Set<LocalDateTime> ocupados = Set.of(
-                LocalDateTime.of(hoy, LocalTime.of(11, 0)),
-                LocalDateTime.of(dic30, LocalTime.of(9, 0)),
-                LocalDateTime.of(dic31, LocalTime.of(8, 0))
+        List<LocalDateTime[]> ocupados = List.of(
+                new LocalDateTime[]{LocalDateTime.of(hoy, LocalTime.of(11, 0)), LocalDateTime.of(hoy, LocalTime.of(11, 30))},
+                new LocalDateTime[]{LocalDateTime.of(dic30, LocalTime.of(9, 0)), LocalDateTime.of(dic30, LocalTime.of(9, 30))},
+                new LocalDateTime[]{LocalDateTime.of(dic31, LocalTime.of(8, 0)), LocalDateTime.of(dic31, LocalTime.of(8, 30))}
         );
 
         when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
         when(doctorService.obtenerSlotsDoctorDesdeOrdenados(doctorId, hoy)).thenReturn(slots);
-        when(turnoService.obtenerFechasHorasOcupadasDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(ocupados);
+        when(turnoService.obtenerRangosOcupadosDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(ocupados);
 
         Optional<ProximoTurnoDisponibleDTO> resultado = disponibilidadService.obtenerProximoHorarioDisponible(
                 doctorId, cardiologia.getId(), null);
@@ -107,7 +107,7 @@ class DisponibilidadServiceTest {
 
         when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
         when(doctorService.obtenerSlotsDoctorDesdeOrdenados(doctorId, hoy)).thenReturn(slots);
-        when(turnoService.obtenerFechasHorasOcupadasDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(Set.of());
+        when(turnoService.obtenerRangosOcupadosDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(List.of());
 
         Optional<ProximoTurnoDisponibleDTO> resultado = disponibilidadService.obtenerProximoHorarioDisponible(
                 doctorId, null, null);
@@ -133,7 +133,7 @@ class DisponibilidadServiceTest {
 
         when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
         when(doctorService.obtenerSlotsDoctorDesdeOrdenados(doctorId, hoy)).thenReturn(slots);
-        when(turnoService.obtenerFechasHorasOcupadasDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(Set.of());
+        when(turnoService.obtenerRangosOcupadosDoctorDesde(doctorId, hoy.atStartOfDay())).thenReturn(List.of());
 
         Optional<ProximoTurnoDisponibleDTO> resultado = disponibilidadService.obtenerProximoHorarioDisponible(
                 doctorId, cardiologia.getId(), null);
@@ -155,7 +155,7 @@ class DisponibilidadServiceTest {
                 .thenReturn(List.of(slot(1L, hoy, LocalTime.of(15, 0), null)));
         when(doctorService.obtenerSlotsDoctorDesdeOrdenados(doctorId, fechaFutura))
                 .thenReturn(List.of(slot(2L, fechaFutura, LocalTime.of(8, 30), null)));
-        when(turnoService.obtenerFechasHorasOcupadasDoctorDesde(eq(doctorId), any())).thenReturn(Set.of());
+        when(turnoService.obtenerRangosOcupadosDoctorDesde(eq(doctorId), any())).thenReturn(List.of());
 
         Optional<ProximoTurnoDisponibleDTO> conPasada = disponibilidadService.obtenerProximoHorarioDisponible(
                 doctorId, null, fechaPasada);
@@ -180,7 +180,7 @@ class DisponibilidadServiceTest {
 
         assertThat(resultado).isEmpty();
         verify(doctorService, never()).obtenerSlotsDoctorDesdeOrdenados(any(), any());
-        verify(turnoService, never()).obtenerFechasHorasOcupadasDoctorDesde(any(), any());
+        verify(turnoService, never()).obtenerRangosOcupadosDoctorDesde(any(), any());
     }
 
     @Test
@@ -191,8 +191,11 @@ class DisponibilidadServiceTest {
 
         when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
         when(doctorService.obtenerSlotsDoctorDesdeOrdenados(doctorId, hoy)).thenReturn(slots);
-        when(turnoService.obtenerFechasHorasOcupadasDoctorDesde(doctorId, hoy.atStartOfDay()))
-                .thenReturn(Set.of(LocalDateTime.of(hoy, LocalTime.of(14, 0))));
+        when(turnoService.obtenerRangosOcupadosDoctorDesde(doctorId, hoy.atStartOfDay()))
+                .thenReturn(List.<LocalDateTime[]>of(new LocalDateTime[]{
+                        LocalDateTime.of(hoy, LocalTime.of(14, 0)),
+                        LocalDateTime.of(hoy, LocalTime.of(14, 30))
+                }));
 
         Optional<ProximoTurnoDisponibleDTO> resultado = disponibilidadService.obtenerProximoHorarioDisponible(
                 doctorId, cardiologia.getId(), null);
@@ -213,7 +216,11 @@ class DisponibilidadServiceTest {
 
         when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
         when(doctorService.obtenerSlotsDoctorPorFecha(doctorId, fecha)).thenReturn(slots);
-        when(turnoService.obtenerHorasOcupadasDoctor(doctorId, fecha)).thenReturn(Set.of(LocalTime.of(8, 0)));
+        when(turnoService.obtenerRangosOcupadosDoctor(doctorId, fecha))
+                .thenReturn(List.<LocalDateTime[]>of(new LocalDateTime[]{
+                        LocalDateTime.of(fecha, LocalTime.of(8, 0)),
+                        LocalDateTime.of(fecha, LocalTime.of(8, 30))
+                }));
 
         List<SlotDisponibilidadDTO> disponibles = disponibilidadService.obtenerHorariosDisponibles(
                 doctorId, fecha, cardiologia.getId());
@@ -221,6 +228,70 @@ class DisponibilidadServiceTest {
         assertThat(disponibles)
                 .extracting(SlotDisponibilidadDTO::getHora)
                 .containsExactly(LocalTime.of(8, 30), LocalTime.of(9, 0));
+    }
+
+    @Test
+    @DisplayName("obtenerHorariosDisponibles retorna vacío para fechas pasadas sin consultar slots")
+    void obtenerHorariosDisponibles_fechaPasada_retornaVacio() {
+        LocalDate ayer = LocalDate.of(2026, 12, 19);
+
+        when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
+
+        List<SlotDisponibilidadDTO> disponibles = disponibilidadService.obtenerHorariosDisponibles(
+                doctorId, ayer, null);
+
+        assertThat(disponibles).isEmpty();
+        verify(doctorService, never()).obtenerSlotsDoctorPorFecha(any(), any());
+        verify(turnoService, never()).obtenerRangosOcupadosDoctor(any(), any());
+    }
+
+    @Test
+    @DisplayName("obtenerHorariosDisponibles descarta horas pasadas o iguales al reloj clínico en el día de hoy")
+    void obtenerHorariosDisponibles_hoyDescartaHorasPasadasEIguales() {
+        LocalDate hoy = LocalDate.of(2026, 12, 20);
+        List<SlotHorario> slots = List.of(
+                slot(1L, hoy, LocalTime.of(9, 0), cardiologia),
+                slot(2L, hoy, LocalTime.of(10, 0), cardiologia),
+                slot(3L, hoy, LocalTime.of(10, 30), cardiologia),
+                slot(4L, hoy, LocalTime.of(11, 0), cardiologia)
+        );
+
+        when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
+        when(doctorService.obtenerSlotsDoctorPorFecha(doctorId, hoy)).thenReturn(slots);
+        when(turnoService.obtenerRangosOcupadosDoctor(doctorId, hoy))
+                .thenReturn(List.<LocalDateTime[]>of(new LocalDateTime[]{
+                        LocalDateTime.of(hoy, LocalTime.of(11, 0)),
+                        LocalDateTime.of(hoy, LocalTime.of(11, 30))
+                }));
+
+        List<SlotDisponibilidadDTO> disponibles = disponibilidadService.obtenerHorariosDisponibles(
+                doctorId, hoy, null);
+
+        assertThat(disponibles)
+                .extracting(SlotDisponibilidadDTO::getHora)
+                .containsExactly(LocalTime.of(10, 30));
+    }
+
+    @Test
+    @DisplayName("obtenerHorariosDisponibles deduplica slots duplicados en la misma hora")
+    void obtenerHorariosDisponibles_deduplicaMismaHora() {
+        LocalDate fecha = LocalDate.of(2026, 12, 25);
+        List<SlotHorario> slots = List.of(
+                slot(1L, fecha, LocalTime.of(9, 0), cardiologia),
+                slot(2L, fecha, LocalTime.of(9, 0), cardiologia),
+                slot(3L, fecha, LocalTime.of(9, 30), cardiologia)
+        );
+
+        when(doctorService.estaDisponibleParaTurnos(doctorId)).thenReturn(true);
+        when(doctorService.obtenerSlotsDoctorPorFecha(doctorId, fecha)).thenReturn(slots);
+        when(turnoService.obtenerRangosOcupadosDoctor(doctorId, fecha)).thenReturn(List.of());
+
+        List<SlotDisponibilidadDTO> disponibles = disponibilidadService.obtenerHorariosDisponibles(
+                doctorId, fecha, null);
+
+        assertThat(disponibles)
+                .extracting(SlotDisponibilidadDTO::getHora)
+                .containsExactly(LocalTime.of(9, 0), LocalTime.of(9, 30));
     }
 
     private SlotHorario slot(Long id, LocalDate fecha, LocalTime horaInicio, Especialidad especialidad) {

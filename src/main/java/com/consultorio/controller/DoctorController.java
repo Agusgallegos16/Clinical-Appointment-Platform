@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,6 +40,7 @@ public class DoctorController {
     private final NotificacionProgramadaService notificacionProgramadaService;
     private final com.consultorio.security.SecurityUtils securityUtils;
     private final DtoMapper dtoMapper;
+    private final Clock clock;
 
     @Autowired
     public DoctorController(DoctorService doctorService,
@@ -48,7 +50,8 @@ public class DoctorController {
                             PlantillaAgendaService plantillaAgendaService,
                             NotificacionProgramadaService notificacionProgramadaService,
                             com.consultorio.security.SecurityUtils securityUtils,
-                            DtoMapper dtoMapper) {
+                            DtoMapper dtoMapper,
+                            Clock clock) {
         this.doctorService = doctorService;
         this.doctorAgendaService = doctorAgendaService;
         this.disponibilidadService = disponibilidadService;
@@ -57,6 +60,7 @@ public class DoctorController {
         this.notificacionProgramadaService = notificacionProgramadaService;
         this.securityUtils = securityUtils;
         this.dtoMapper = dtoMapper;
+        this.clock = clock;
     }
 
     @GetMapping("/mi-perfil")
@@ -314,12 +318,22 @@ public class DoctorController {
         return ResponseEntity.ok(turnoService.obtenerAgendaDoctor(id, fecha));
     }
 
+    @GetMapping("/{id}/agenda/rango")
+    @PreAuthorize("hasRole('DOCTOR') or hasRole('ADMIN') or hasRole('SECRETARIA')")
+    @Operation(summary = "Consultar la agenda privada de turnos no cancelados del doctor para un rango de fechas (DOCTOR / ADMIN / SECRETARIA)")
+    public ResponseEntity<List<TurnoResponseDTO>> obtenerAgendaRango(
+            @PathVariable UUID id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return ResponseEntity.ok(turnoService.obtenerAgendaDoctorRango(id, desde, hasta));
+    }
+
     @PostMapping("/ejecutar-resumen-diario")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Ejecutar manualmente el envío de resúmenes diarios por email (Exclusivo ADMIN)")
     public ResponseEntity<String> ejecutarResumenDiario(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
-        LocalDate fechaTarget = (fecha != null) ? fecha : LocalDate.now().plusDays(1);
+        LocalDate fechaTarget = (fecha != null) ? fecha : LocalDate.now(clock).plusDays(1);
         notificacionProgramadaService.enviarResumenDiarioADoctoresParaFecha(fechaTarget);
         return ResponseEntity.ok("Proceso de envío de resúmenes diarios ejecutado correctamente para la fecha: " + fechaTarget);
     }
@@ -330,7 +344,7 @@ public class DoctorController {
     public ResponseEntity<String> ejecutarResumenSemanal(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
         LocalDate inicioTarget = (desde != null) ? desde : hoy.with(DayOfWeek.MONDAY);
         LocalDate finTarget = (hasta != null) ? hasta : hoy.with(DayOfWeek.SUNDAY);
 

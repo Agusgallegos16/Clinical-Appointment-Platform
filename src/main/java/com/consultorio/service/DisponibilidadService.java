@@ -52,17 +52,29 @@ public class DisponibilidadService {
             return Collections.emptyList();
         }
 
-        Set<LocalTime> horasOcupadas = turnoService.obtenerHorasOcupadasDoctor(doctorId, fecha);
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        if (fecha == null || fecha.isBefore(ahora.toLocalDate())) {
+            return Collections.emptyList();
+        }
+
+        List<LocalDateTime[]> rangosOcupados = turnoService.obtenerRangosOcupadosDoctor(doctorId, fecha);
 
         List<SlotHorario> slotsDoctor = doctorService.obtenerSlotsDoctorPorFecha(doctorId, fecha);
 
         List<SlotHorario> slotsFiltrados = slotsDoctor.stream()
                 .filter(s -> esSlotCompatibleConEspecialidad(s, especialidadId))
+                .sorted(Comparator.comparing(SlotHorario::getHoraInicio)
+                        .thenComparing(SlotHorario::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .collect(Collectors.toList());
 
+        Set<LocalTime> horasAgregadas = new java.util.HashSet<>();
         List<SlotDisponibilidadDTO> resultado = new ArrayList<>();
         for (SlotHorario s : slotsFiltrados) {
-            boolean disponible = !horasOcupadas.contains(s.getHoraInicio());
+            LocalDateTime fechaHoraSlotInicio = LocalDateTime.of(fecha, s.getHoraInicio());
+            LocalDateTime fechaHoraSlotFin = calcularFinSlot(fecha, s);
+            boolean disponible = fechaHoraSlotInicio.isAfter(ahora)
+                    && !seSuperponeConOcupados(fechaHoraSlotInicio, fechaHoraSlotFin, rangosOcupados)
+                    && horasAgregadas.add(s.getHoraInicio());
             if (disponible) {
                 resultado.add(SlotDisponibilidadDTO.builder()
                         .id(s.getId())
@@ -74,7 +86,6 @@ public class DisponibilidadService {
             }
         }
 
-        resultado.sort(Comparator.comparing(SlotDisponibilidadDTO::getHora));
         return resultado;
     }
 
@@ -102,17 +113,40 @@ public class DisponibilidadService {
         }
 
         LocalDateTime inicioRangoOcupados = fechaInicioBusqueda.atStartOfDay();
-        Set<LocalDateTime> fechasHorasOcupadas = turnoService.obtenerFechasHorasOcupadasDoctorDesde(
+        List<LocalDateTime[]> rangosOcupados = turnoService.obtenerRangosOcupadosDoctorDesde(
                 doctorId, inicioRangoOcupados);
 
         return slotsCandidatos.stream()
                 .filter(slot -> esSlotCompatibleConEspecialidad(slot, especialidadId))
                 .filter(slot -> {
-                    LocalDateTime fechaHoraSlot = LocalDateTime.of(slot.getFecha(), slot.getHoraInicio());
-                    return fechaHoraSlot.isAfter(ahora) && !fechasHorasOcupadas.contains(fechaHoraSlot);
+                    LocalDateTime slotInicio = LocalDateTime.of(slot.getFecha(), slot.getHoraInicio());
+                    LocalDateTime slotFin = calcularFinSlot(slot.getFecha(), slot);
+                    return slotInicio.isAfter(ahora) && !seSuperponeConOcupados(slotInicio, slotFin, rangosOcupados);
                 })
                 .findFirst()
                 .map(this::mapearProximoTurnoDTO);
+    }
+
+    private LocalDateTime calcularFinSlot(LocalDate fecha, SlotHorario slot) {
+        if (slot.getHoraFin() != null && slot.getHoraFin().isAfter(slot.getHoraInicio())) {
+            return LocalDateTime.of(fecha, slot.getHoraFin());
+        }
+        int duracion = slot.getDuracionMinutos() > 0 ? slot.getDuracionMinutos() : 30;
+        return LocalDateTime.of(fecha, slot.getHoraInicio()).plusMinutes(duracion);
+    }
+
+    private boolean seSuperponeConOcupados(LocalDateTime inicio, LocalDateTime fin, List<LocalDateTime[]> rangosOcupados) {
+        if (rangosOcupados == null || rangosOcupados.isEmpty()) {
+            return false;
+        }
+        for (LocalDateTime[] rango : rangosOcupados) {
+            if (rango != null && rango.length >= 2 && rango[0] != null && rango[1] != null) {
+                if (inicio.isBefore(rango[1]) && rango[0].isBefore(fin)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean esSlotCompatibleConEspecialidad(SlotHorario slot, Long especialidadId) {

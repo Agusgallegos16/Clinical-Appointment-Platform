@@ -136,7 +136,7 @@ public class PlantillaAgendaService {
                 hDto.setEspecialidadId(detalle.getEspecialidad().getId());
             }
 
-            HorarioAtencion h = doctorService.agregarHorarioAtencion(doctorId, hDto);
+            HorarioAtencion h = doctorService.agregarHorarioAtencionDesdePlantilla(doctorId, hDto);
             nuevosHorarios.add(h);
         }
 

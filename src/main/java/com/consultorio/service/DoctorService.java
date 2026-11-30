@@ -214,6 +214,11 @@ public class DoctorService {
     }
 
     @Transactional
+    public HorarioAtencion agregarHorarioAtencionDesdePlantilla(UUID doctorId, HorarioAtencionDTO dto) {
+        return doctorAgendaService.agregarHorarioAtencion(doctorId, dto, true);
+    }
+
+    @Transactional
     public HorarioAtencion actualizarHorarioAtencion(Long horarioId, HorarioAtencionDTO dto) {
         return doctorAgendaService.actualizarHorarioAtencion(horarioId, dto);
     }
@@ -266,6 +271,16 @@ public class DoctorService {
     @Transactional(readOnly = true)
     public boolean existeSlotActivo(UUID doctorId, LocalDate fecha, LocalTime horaInicio) {
         return doctorAgendaService.existeSlotActivo(doctorId, fecha, horaInicio);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean existeSlotActivoParaEspecialidad(UUID doctorId, LocalDate fecha, LocalTime horaInicio, Long especialidadId) {
+        return doctorAgendaService.existeSlotActivoParaEspecialidad(doctorId, fecha, horaInicio, especialidadId);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<SlotHorario> buscarSlotCompatible(UUID doctorId, LocalDate fecha, LocalTime horaInicio, Long especialidadId) {
+        return doctorAgendaService.buscarSlotCompatible(doctorId, fecha, horaInicio, especialidadId);
     }
 
     @Scheduled(cron = "0 0 3 * * ?")

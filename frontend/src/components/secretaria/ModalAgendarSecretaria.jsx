@@ -27,6 +27,15 @@ const ModalAgendarSecretaria = ({ open, onClose, onSuccess, doctor, especialidad
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const closeTimerRef = React.useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const [dni, setDni] = useState('');
   const [nombre, setNombre] = useState('');
@@ -111,6 +120,7 @@ const ModalAgendarSecretaria = ({ open, onClose, onSuccess, doctor, especialidad
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || successMsg) return;
     setError('');
     setSuccessMsg('');
 
@@ -138,11 +148,13 @@ const ModalAgendarSecretaria = ({ open, onClose, onSuccess, doctor, especialidad
 
       await axiosClient.post('/turnos/secretaria', payload);
       setSuccessMsg('¡Turno agendado con éxito!');
-
-      setTimeout(() => {
+      if (onSuccess) {
         onSuccess();
+      }
+
+      closeTimerRef.current = setTimeout(() => {
         onClose();
-      }, 1200);
+      }, 900);
     } catch (err) {
       console.error('Error al agendar turno por secretaría:', err);
       const detalles = err.response?.data?.detalles;
@@ -309,17 +321,17 @@ const ModalAgendarSecretaria = ({ open, onClose, onSuccess, doctor, especialidad
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} color="inherit" disabled={loading}>
+          <Button onClick={onClose} color="inherit" disabled={loading || Boolean(successMsg)}>
             Cancelar
           </Button>
           <Button
             type="submit"
             variant="contained"
             color="primary"
-            disabled={loading}
+            disabled={loading || Boolean(successMsg)}
             startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <PersonAddIcon />}
           >
-            Confirmar Turno
+            {successMsg ? 'Turno Agendado' : 'Confirmar Turno'}
           </Button>
         </DialogActions>
       </form>

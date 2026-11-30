@@ -45,6 +45,18 @@ public class Turno {
     @Column(nullable = false)
     private LocalDateTime fechaHora;
 
+    @Column(name = "duracion_minutos")
+    @Builder.Default
+    private Integer duracionMinutos = 30;
+
+    public int getDuracionMinutosEfectiva() {
+        return (duracionMinutos != null && duracionMinutos > 0) ? duracionMinutos : 30;
+    }
+
+    public LocalDateTime getFechaHoraFin() {
+        return fechaHora != null ? fechaHora.plusMinutes(getDuracionMinutosEfectiva()) : null;
+    }
+
     @NotNull(message = "El estado es obligatorio")
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
@@ -76,11 +88,16 @@ public class Turno {
     private String googleEventIdSecretaria;
 
     public void confirmar() {
+        confirmar(LocalDateTime.now());
+    }
+
+    public void confirmar(LocalDateTime ahora) {
         validarNoTerminal();
         if (this.estado != EstadoTurno.PENDIENTE) {
             throw new TransicionEstadoTurnoException("Solo se pueden confirmar turnos en estado PENDIENTE. Estado actual: " + this.estado);
         }
-        if (this.fechaHora != null && this.fechaHora.isBefore(LocalDateTime.now())) {
+        LocalDateTime referencia = ahora != null ? ahora : LocalDateTime.now();
+        if (this.fechaHora != null && this.fechaHora.isBefore(referencia)) {
             throw new ReglaNegocioTurnoException("No se puede confirmar un turno cuya fecha y hora ya transcurrió.");
         }
         this.estado = EstadoTurno.CONFIRMADO;
@@ -98,28 +115,42 @@ public class Turno {
     }
 
     public void completar() {
+        completar(LocalDateTime.now());
+    }
+
+    public void completar(LocalDateTime ahora) {
         validarNoTerminal();
         if (this.estado != EstadoTurno.CONFIRMADO) {
             throw new TransicionEstadoTurnoException("Solo se pueden completar turnos que hayan sido previamente confirmados. Estado actual: " + this.estado);
         }
-        if (this.fechaHora != null && this.fechaHora.isAfter(LocalDateTime.now())) {
+        LocalDateTime referencia = ahora != null ? ahora : LocalDateTime.now();
+        if (this.fechaHora != null && this.fechaHora.isAfter(referencia)) {
             throw new ReglaNegocioTurnoException("No se puede completar un turno antes de la fecha y hora de la cita programada.");
         }
         this.estado = EstadoTurno.COMPLETADO;
     }
 
     public void marcarAusente() {
+        marcarAusente(LocalDateTime.now());
+    }
+
+    public void marcarAusente(LocalDateTime ahora) {
         validarNoTerminal();
         if (this.estado != EstadoTurno.CONFIRMADO && this.estado != EstadoTurno.PENDIENTE) {
             throw new TransicionEstadoTurnoException("Solo turnos agendados pueden marcarse como AUSENTE. Estado actual: " + this.estado);
         }
-        if (this.fechaHora != null && this.fechaHora.isAfter(LocalDateTime.now())) {
+        LocalDateTime referencia = ahora != null ? ahora : LocalDateTime.now();
+        if (this.fechaHora != null && this.fechaHora.isAfter(referencia)) {
             throw new ReglaNegocioTurnoException("No se puede registrar ausencia antes de la fecha y hora de la cita programada.");
         }
         this.estado = EstadoTurno.AUSENTE;
     }
 
     public void transicionarA(EstadoTurno nuevoEstado) {
+        transicionarA(nuevoEstado, LocalDateTime.now());
+    }
+
+    public void transicionarA(EstadoTurno nuevoEstado, LocalDateTime ahora) {
         if (nuevoEstado == null) {
             throw new IllegalArgumentException("El nuevo estado no puede ser nulo.");
         }
@@ -129,10 +160,10 @@ public class Turno {
         validarNoTerminal();
 
         switch (nuevoEstado) {
-            case CONFIRMADO -> confirmar();
+            case CONFIRMADO -> confirmar(ahora);
             case CANCELADO -> cancelar(this.motivoCancelacion, false);
-            case COMPLETADO -> completar();
-            case AUSENTE -> marcarAusente();
+            case COMPLETADO -> completar(ahora);
+            case AUSENTE -> marcarAusente(ahora);
             case PENDIENTE -> throw new TransicionEstadoTurnoException("No se puede regresar un turno al estado PENDIENTE.");
         }
     }

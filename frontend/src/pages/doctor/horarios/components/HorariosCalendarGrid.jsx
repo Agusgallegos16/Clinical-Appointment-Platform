@@ -1,425 +1,545 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Box,
-  Typography,
+  Button,
   Card,
   CardContent,
-  Grid,
-  Button,
-  Paper,
-  IconButton,
-  Table,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableCell,
-  TableContainer,
+  Chip,
   CircularProgress,
-  Alert,
+  Grid,
+  IconButton,
+  LinearProgress,
+  Paper,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import {
-  Add as AddIcon,
-  Delete as DeleteIcon,
-  DeleteSweep as DeleteSweepIcon,
-  Settings as SettingsIcon,
-  FolderCopy as TemplateIcon,
+  CalendarViewDay as DayViewIcon,
+  CalendarViewMonth as MonthViewIcon,
+  CalendarViewWeek as WeekViewIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
-  Today as TodayIcon,
+  Delete as DeleteIcon,
+  DeleteSweep as DeleteSweepIcon,
   MedicalServices as MedicalIcon,
+  Refresh as RefreshIcon,
+  Settings as SettingsIcon,
+  Today as TodayIcon,
 } from '@mui/icons-material';
-import { calcularFechaInicioVigencia, calcularFechaHastaVigencia } from '../utils/horariosFormatters';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import esLocale from '@fullcalendar/core/locales/es';
+import dayjs from 'dayjs';
+import 'dayjs/locale/es';
+
+import DoctorCalendarStyles from '../../agenda/DoctorCalendarStyles';
+import {
+  AGENDA_FILTERS,
+  STATUS_META,
+  buildDoctorCalendarEvents,
+  computeCalendarTimeBounds,
+} from '../../agenda/doctorAgendaEvents';
+import {
+  calcularFechaInicioVigencia,
+  calcularFechaHastaVigencia,
+} from '../utils/horariosFormatters';
+
+const LEGEND_KEYS = ['CONFIRMADO', 'COMPLETADO', 'AUSENTE', 'LIBRE'];
 
 const HorariosCalendarGrid = ({
+  turnos,
+  slots,
+  loadingCalendar,
+  calendarError,
+  onVisibleRangeChange,
+  onRefreshCalendar,
+  onSelectTurno,
+  onSelectSlotLibre,
   currentWeekStart,
-  handlePrevWeek,
-  handleToday,
-  handleNextWeek,
   setShowClearWeekModal,
-  weekDaysWithDates,
-  timeSlots,
-  weekSlotsByDate,
-  coveredRowsByDate,
-  currentMinutesToday,
-  setSelectedSlotBlock,
-  handleOpenManualWizard,
-  plantillas,
-  handleOpenTemplateWizard,
-  horariosVisiblesEnSemana,
-  loading,
+  horariosVisiblesEnPeriodo,
+  loadingHorarios,
   handleOpenEditModal,
   setSelectedHorarioDelete,
 }) => {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+
+  const calendarRef = useRef(null);
+  const userPickedViewRef = useRef(false);
+
+  const [activeView, setActiveView] = useState(() => (isMobile ? 'timeGridDay' : 'timeGridWeek'));
+  const [calendarTitle, setCalendarTitle] = useState('');
+  const [filtro, setFiltro] = useState(AGENDA_FILTERS.TODOS);
+
+  useEffect(() => {
+    if (userPickedViewRef.current) return;
+    const targetView = isMobile ? 'timeGridDay' : 'timeGridWeek';
+    const api = calendarRef.current?.getApi();
+    if (api && api.view.type !== targetView) {
+      api.changeView(targetView);
+    }
+    setActiveView(targetView);
+  }, [isMobile]);
+
+  const handleDatesSet = useCallback(
+    (dateInfo) => {
+      setCalendarTitle(dateInfo.view.title);
+      setActiveView(dateInfo.view.type);
+
+      const desde = dayjs(dateInfo.start).format('YYYY-MM-DD');
+      const hasta = dayjs(dateInfo.end).subtract(1, 'day').format('YYYY-MM-DD');
+      const referenceDate = dateInfo.view.currentStart || dateInfo.start;
+      onVisibleRangeChange(desde, hasta, referenceDate);
+    },
+    [onVisibleRangeChange]
+  );
+
+  const handleNavigate = (action) => {
+    const api = calendarRef.current?.getApi();
+    if (!api) return;
+    if (action === 'prev') api.prev();
+    if (action === 'next') api.next();
+    if (action === 'today') api.today();
+  };
+
+  const handleChangeView = (_, nextView) => {
+    if (!nextView) return;
+    userPickedViewRef.current = true;
+    const api = calendarRef.current?.getApi();
+    if (api) {
+      api.changeView(nextView);
+    }
+    setActiveView(nextView);
+  };
+
+  const { events, counts } = useMemo(
+    () => buildDoctorCalendarEvents({ turnos, slots, filtro, isDark }),
+    [turnos, slots, filtro, isDark]
+  );
+
+  const { slotMinTime, slotMaxTime } = useMemo(
+    () => computeCalendarTimeBounds(events),
+    [events]
+  );
+
+  const handleEventClick = useCallback(
+    (clickInfo) => {
+      const props = clickInfo.event.extendedProps;
+      if (props?.kind === 'TURNO' && props.turno) {
+        onSelectTurno(props.turno, props.duracionMinutos || 30);
+      } else if (props?.kind === 'SLOT_LIBRE' && props.slot) {
+        onSelectSlotLibre({
+          id: props.slot.id,
+          fecha: props.fecha,
+          horaInicio: props.horaInicio,
+          horaFin: props.horaFin,
+          duracionMinutos: props.duracionMinutos,
+          especialidadNombre: props.especialidadNombre,
+        });
+      }
+    },
+    [onSelectTurno, onSelectSlotLibre]
+  );
+
+  const handleDateClick = useCallback((info) => {
+    const api = calendarRef.current?.getApi();
+    if (api && api.view.type === 'dayGridMonth') {
+      userPickedViewRef.current = true;
+      api.changeView('timeGridDay', info.dateStr);
+    }
+  }, []);
+
+  const renderEventContent = useCallback((eventInfo) => {
+    const props = eventInfo.event.extendedProps;
+    const isMonthView = eventInfo.view.type === 'dayGridMonth';
+
+    if (props?.kind === 'SLOT_LIBRE') {
+      return (
+        <Box
+          display="flex"
+          alignItems="center"
+          gap={0.5}
+          sx={{ overflow: 'hidden', width: '100%', lineHeight: 1.2 }}
+        >
+          <Typography
+            variant="caption"
+            fontWeight={600}
+            noWrap
+            sx={{ color: 'inherit', fontSize: isMonthView ? '0.72rem' : '0.74rem' }}
+          >
+            {eventInfo.timeText ? `${eventInfo.timeText} · ` : ''}
+            {props.especialidadNombre ? `Libre (${props.especialidadNombre})` : 'Horario libre'}
+          </Typography>
+        </Box>
+      );
+    }
+
+    const turno = props?.turno;
+    const isCompact = isMonthView || (props?.duracionMinutos || 30) <= 20;
+
+    return (
+      <Box sx={{ overflow: 'hidden', width: '100%', lineHeight: 1.2 }}>
+        <Typography
+          variant="caption"
+          fontWeight={700}
+          noWrap
+          display="block"
+          sx={{ color: 'inherit', fontSize: isMonthView ? '0.73rem' : '0.78rem' }}
+        >
+          {eventInfo.timeText ? `${eventInfo.timeText} ` : ''}
+          {turno?.pacienteNombre || eventInfo.event.title}
+        </Typography>
+        {!isCompact && turno?.especialidadNombre && (
+          <Typography
+            variant="caption"
+            noWrap
+            display="block"
+            sx={{ color: 'inherit', opacity: 0.82, fontSize: '0.7rem' }}
+          >
+            {turno.especialidadNombre}
+          </Typography>
+        )}
+      </Box>
+    );
+  }, []);
+
   return (
     <>
-      {/* PLANILLA MATRIZ Y LISTADO DE TURNOS POR DÍA DE LA SEMANA */}
-      <Paper sx={{ p: { xs: 1.5, sm: 3 }, mb: 4, bgcolor: 'background.paper', borderRadius: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-        <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={2.5}>
-          <Box display="flex" alignItems="center" gap={1}>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<ChevronLeftIcon />}
-              onClick={handlePrevWeek}
-            >
-              Anterior
+      {calendarError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2, borderRadius: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={onRefreshCalendar}>
+              Reintentar
             </Button>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<TodayIcon />}
-              onClick={handleToday}
+          }
+        >
+          {calendarError}
+        </Alert>
+      )}
+
+      {/* BARRA DE CONTROLES DEL CALENDARIO */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 1.5, md: 2 },
+          mb: 2,
+          borderRadius: 3,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+        }}
+      >
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1.5}
+        >
+          {/* Navegación temporal */}
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            <Box
+              display="inline-flex"
+              alignItems="center"
+              border="1px solid"
+              borderColor="divider"
+              borderRadius={2}
+              overflow="hidden"
             >
-              Semana Actual
-            </Button>
-            <Button
-              variant="outlined"
-              size="small"
-              endIcon={<ChevronRightIcon />}
-              onClick={handleNextWeek}
+              <Tooltip title="Período anterior">
+                <IconButton size="small" onClick={() => handleNavigate('prev')} aria-label="Período anterior">
+                  <ChevronLeftIcon />
+                </IconButton>
+              </Tooltip>
+              <Button
+                size="small"
+                color="inherit"
+                startIcon={<TodayIcon fontSize="small" />}
+                onClick={() => handleNavigate('today')}
+                sx={{ px: 1.5, py: 0.5, borderRadius: 0, minWidth: 'auto' }}
+              >
+                Hoy
+              </Button>
+              <Tooltip title="Período siguiente">
+                <IconButton size="small" onClick={() => handleNavigate('next')} aria-label="Período siguiente">
+                  <ChevronRightIcon />
+                </IconButton>
+              </Tooltip>
+            </Box>
+
+            <Typography
+              variant="h6"
+              fontWeight={700}
+              sx={{ textTransform: 'capitalize', ml: { xs: 0, sm: 0.5 } }}
             >
-              Siguiente
-            </Button>
+              {calendarTitle}
+            </Typography>
           </Box>
 
-          <Box display="flex" flexDirection={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1.5}>
-            <Typography variant="h6" fontWeight={700} color="primary">
-              Semana del {currentWeekStart.format('DD/MM/YYYY')} al {currentWeekStart.add(6, 'day').format('DD/MM/YYYY')}
-            </Typography>
-
-            <Button
-              variant="outlined"
-              color="error"
+          {/* Selector de vista + limpiar semana + actualizar */}
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            <ToggleButtonGroup
+              value={activeView}
+              exclusive
+              onChange={handleChangeView}
               size="small"
-              startIcon={<DeleteSweepIcon />}
-              onClick={() => setShowClearWeekModal(true)}
-              sx={{ fontWeight: 700 }}
+              aria-label="Cambiar vista del calendario"
             >
-              Borrar Turnos de esta Semana
-            </Button>
+              <ToggleButton value="timeGridWeek" aria-label="Vista semanal">
+                <WeekViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Semana
+                </Box>
+              </ToggleButton>
+              <ToggleButton value="timeGridDay" aria-label="Vista diaria">
+                <DayViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Día
+                </Box>
+              </ToggleButton>
+              <ToggleButton value="dayGridMonth" aria-label="Vista mensual">
+                <MonthViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Mes
+                </Box>
+              </ToggleButton>
+            </ToggleButtonGroup>
+
+            <Tooltip title={`Borrar horarios de la semana del ${currentWeekStart.format('DD/MM')} al ${currentWeekStart.add(6, 'day').format('DD/MM')}`}>
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                startIcon={<DeleteSweepIcon fontSize="small" />}
+                onClick={() => setShowClearWeekModal(true)}
+                sx={{ py: 0.65 }}
+              >
+                <Box component="span" sx={{ display: { xs: 'none', md: 'inline' } }}>
+                  Limpiar Semana
+                </Box>
+              </Button>
+            </Tooltip>
+
+            <Tooltip title="Actualizar calendario">
+              <span>
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={onRefreshCalendar}
+                  disabled={loadingCalendar}
+                  aria-label="Actualizar calendario"
+                  sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
+                >
+                  <RefreshIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
           </Box>
         </Box>
 
-        {/* PLANILLA MATRIZ ESTILO EXCEL CON FILTRO GRIS EN DÍAS/HORAS PASADOS */}
-        <TableContainer sx={{ maxHeight: 650, borderRadius: 2, overflowX: 'auto', width: '100%' }}>
-          <Table stickyHeader size="small" border={1} borderColor="#cbd5e1" sx={{ borderCollapse: 'collapse', bgcolor: '#f8fafc' }}>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ bgcolor: '#0284c7', color: '#ffffff', fontWeight: 700, width: 90, zIndex: 11, textAlign: 'center' }}>
-                  Hora
-                </TableCell>
-                {weekDaysWithDates.map((dayInfo) => (
-                  <TableCell
-                    key={dayInfo.dateStr}
-                    align="center"
+        {/* Filtros rápidos + leyenda */}
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1.5}
+          pt={1}
+          borderTop="1px solid"
+          borderColor="divider"
+        >
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            {[
+              { key: AGENDA_FILTERS.TODOS, label: `Todos (${counts.todos})` },
+              { key: AGENDA_FILTERS.RESERVADOS, label: `Reservados (${counts.reservados})` },
+              { key: AGENDA_FILTERS.LIBRES, label: `Libres (${counts.libres})` },
+            ].map((item) => (
+              <Chip
+                key={item.key}
+                label={item.label}
+                clickable
+                size="small"
+                color={filtro === item.key ? 'primary' : 'default'}
+                variant={filtro === item.key ? 'filled' : 'outlined'}
+                onClick={() => setFiltro(item.key)}
+                sx={{ fontWeight: 600 }}
+              />
+            ))}
+          </Box>
+
+          <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
+            {LEGEND_KEYS.map((key) => {
+              const meta = STATUS_META[key];
+              const swatch = isDark ? meta.dark : meta.light;
+              return (
+                <Box key={key} display="inline-flex" alignItems="center" gap={0.6}>
+                  <Box
                     sx={{
-                      bgcolor: dayInfo.isPastDay ? '#64748b' : '#0284c7',
-                      color: '#ffffff',
-                      fontWeight: 700,
-                      minWidth: 155,
-                      zIndex: 11,
-                      opacity: dayInfo.isPastDay ? 0.85 : 1,
+                      width: 11,
+                      height: 11,
+                      borderRadius: '3px',
+                      bgcolor: swatch.bg,
+                      border: key === 'LIBRE' ? `1.5px dashed ${swatch.border}` : `2px solid ${swatch.border}`,
                     }}
-                  >
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      {dayInfo.formattedHeader} {dayInfo.isPastDay ? '(Pasado)' : ''}
-                    </Typography>
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-
-            <TableBody>
-              {timeSlots.map((timeStr) => {
-                const rowStartMin = parseInt(timeStr.split(':')[0], 10) * 60 + parseInt(timeStr.split(':')[1], 10);
-                const rowEndMin = rowStartMin + 30;
-
-                return (
-                  <TableRow key={timeStr} hover style={{ height: 48 }}>
-                    <TableCell sx={{ fontWeight: 700, bgcolor: '#e2e8f0', color: '#0f172a', textAlign: 'center', py: 0.5, height: 48, boxSizing: 'border-box' }}>
-                      {timeStr}
-                    </TableCell>
-
-                    {weekDaysWithDates.map((dayInfo) => {
-                      const dateStr = dayInfo.dateStr;
-                      const daySlots = weekSlotsByDate[dateStr] || [];
-                      const isPastCell = dayInfo.isPastDay || (dayInfo.isTodayDay && rowEndMin <= currentMinutesToday);
-
-                      if (coveredRowsByDate[dateStr]?.has(rowStartMin)) {
-                        return null;
-                      }
-
-                      const startingSlots = daySlots.filter(
-                        (s) => s.startMinutes >= rowStartMin && s.startMinutes < rowEndMin
-                      );
-
-                      if (startingSlots.length > 0) {
-                        const maxEndMin = Math.max(...startingSlots.map((s) => s.endMinutes));
-
-                        let rowsSpanned = 1;
-                        for (let checkMin = rowStartMin + 30; checkMin < maxEndMin; checkMin += 30) {
-                          const hasNextStarting = daySlots.some((s) => s.startMinutes >= checkMin && s.startMinutes < checkMin + 30);
-                          if (!hasNextStarting) {
-                            rowsSpanned++;
-                          } else {
-                            break;
-                          }
-                        }
-
-                        const cellHeightPx = rowsSpanned * 48;
-
-                        return (
-                          <TableCell
-                            key={dateStr}
-                            rowSpan={rowsSpanned}
-                            align="center"
-                            sx={{
-                              p: 0,
-                              position: 'relative',
-                              verticalAlign: 'top',
-                              bgcolor: isPastCell ? '#e2e8f0' : '#f8fafc',
-                              height: `${cellHeightPx}px`,
-                              boxSizing: 'border-box',
-                            }}
-                          >
-                            <Box sx={{ position: 'relative', width: '100%', height: `${cellHeightPx}px` }}>
-                              {startingSlots.map((slot) => {
-                                const palette = slot.colorPalette;
-                                const isPastSlot = isPastCell;
-                                const topOffsetPx = Math.round(((slot.startMinutes - rowStartMin) / 15) * 24);
-                                const slotHeightPx = Math.max(22, Math.round((slot.durationMinutes / 15) * 24) - 2);
-
-                                return (
-                                  <Box
-                                    key={slot.id}
-                                    onClick={() => setSelectedSlotBlock(slot)}
-                                    sx={{
-                                      position: 'absolute',
-                                      top: `${topOffsetPx}px`,
-                                      left: 2,
-                                      right: 2,
-                                      height: `${slotHeightPx}px`,
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      textAlign: 'center',
-                                      background: isPastSlot
-                                        ? 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%)'
-                                        : palette.bg,
-                                      color: isPastSlot ? '#475569' : palette.text,
-                                      border: `1.5px solid ${isPastSlot ? '#64748b' : palette.border}`,
-                                      borderRadius: 1.5,
-                                      py: 0.2,
-                                      px: 0.8,
-                                      cursor: 'pointer',
-                                      opacity: isPastSlot ? 0.65 : 1,
-                                      boxShadow: '0 2px 5px rgba(0,0,0,0.06)',
-                                      transition: '0.15s ease-in-out',
-                                      overflow: 'hidden',
-                                      boxSizing: 'border-box',
-                                      zIndex: 2,
-                                      '&:hover': {
-                                        transform: 'scale(1.02)',
-                                        boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
-                                        zIndex: 10,
-                                      },
-                                    }}
-                                  >
-                                    <Typography
-                                      variant="caption"
-                                      sx={{
-                                        fontWeight: 800,
-                                        fontSize: slot.durationMinutes <= 15 ? '0.66rem' : '0.75rem',
-                                        lineHeight: 1.1,
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                      }}
-                                    >
-                                      Turno de {slot.startText} a {slot.endText}
-                                      {slot.especialidadNombre ? ` — ${slot.especialidadNombre}` : ''}
-                                    </Typography>
-                                  </Box>
-                                );
-                              })}
-                            </Box>
-                          </TableCell>
-                        );
-                      }
-
-                      return (
-                        <TableCell
-                          key={dateStr}
-                          align="center"
-                          sx={{
-                            p: 0,
-                            height: 48,
-                            bgcolor: isPastCell ? '#f1f5f9' : '#f8fafc',
-                            boxSizing: 'border-box',
-                          }}
-                        />
-                      );
-                    })}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      {/* PARTE INFERIOR: BOTONES GRANDES (IZQUIERDA) | FRANJAS CONFIGURADAS (DERECHA) */}
-      <Grid container spacing={3} alignItems="flex-start">
-        {/* COLUMNA IZQUIERDA: BOTONES DE ACCIÓN */}
-        <Grid item xs={12} md={5}>
-          <Paper sx={{ p: 3, borderRadius: 3, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
-            <Box display="flex" flexDirection="column" gap={2}>
-              {/* Botón Grande 1: Agregar Franja Horaria Manual */}
-              <Button
-                variant="contained"
-                color="primary"
-                size="large"
-                fullWidth
-                startIcon={<AddIcon sx={{ fontSize: 28 }} />}
-                onClick={handleOpenManualWizard}
-                sx={{
-                  py: 1.8,
-                  px: 2.5,
-                  borderRadius: 2.5,
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                  justifyContent: 'flex-start',
-                  textAlign: 'left',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
-                  '&:hover': {
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-                  },
-                }}
-              >
-                <Box textTransform="none">
-                  <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                    Agregar Franja De Turnos
-                  </Typography>
-                  <Typography variant="caption" sx={{ opacity: 0.95 }}>
-                    Configurá un día, rango horario y especialidad manualmente.
+                  />
+                  <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                    {meta.label}
                   </Typography>
                 </Box>
-              </Button>
+              );
+            })}
+          </Box>
+        </Box>
+      </Paper>
 
-              {/* Botón Grande 2: Aplicar Plantilla */}
-              {plantillas.length > 0 && (
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  size="large"
-                  fullWidth
-                  startIcon={<TemplateIcon sx={{ fontSize: 28 }} />}
-                  onClick={handleOpenTemplateWizard}
+      {/* CALENDARIO FULLCALENDAR V6 */}
+      <Paper
+        elevation={0}
+        sx={{
+          mb: 3.5,
+          borderRadius: 3,
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <Box sx={{ height: 3, width: '100%' }}>
+          {loadingCalendar && <LinearProgress sx={{ height: 3 }} />}
+        </Box>
+
+        <DoctorCalendarStyles sx={{ p: { xs: 1, sm: 1.5 } }}>
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+            locale={esLocale}
+            initialView={activeView}
+            headerToolbar={false}
+            firstDay={1}
+            allDaySlot={false}
+            nowIndicator
+            stickyHeaderDates
+            expandRows
+            dayMaxEvents={3}
+            slotDuration="00:30:00"
+            slotMinTime={slotMinTime}
+            slotMaxTime={slotMaxTime}
+            slotLabelFormat={{
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }}
+            eventTimeFormat={{
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }}
+            height="auto"
+            contentHeight={isMobile ? 540 : 640}
+            events={events}
+            datesSet={handleDatesSet}
+            eventClick={handleEventClick}
+            dateClick={handleDateClick}
+            eventContent={renderEventContent}
+            moreLinkText={(num) => `+${num} más`}
+            noEventsText="No hay turnos ni horarios cargados en este período."
+          />
+        </DoctorCalendarStyles>
+      </Paper>
+
+      {/* PARTE INFERIOR: FRANJAS VIGENTES */}
+      <Paper elevation={0} sx={{ p: 3, borderRadius: 3 }}>
+        <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} mb={2.5}>
+          <Box display="flex" alignItems="center" gap={1}>
+            <MedicalIcon color="primary" />
+            <Typography variant="h6" fontWeight={700}>
+              Franjas Vigentes ({horariosVisiblesEnPeriodo.length})
+            </Typography>
+          </Box>
+          <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ textTransform: 'capitalize' }}>
+            {calendarTitle}
+          </Typography>
+        </Box>
+
+        {loadingHorarios ? (
+          <Box display="flex" justifyContent="center" py={4}>
+            <CircularProgress />
+          </Box>
+        ) : horariosVisiblesEnPeriodo.length === 0 ? (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            No tenés franjas horarias configuradas para este período. Usá <strong>&quot;Agregar Franja&quot;</strong> o <strong>&quot;Aplicar Plantilla&quot;</strong> arriba para habilitar tus horarios.
+          </Alert>
+        ) : (
+          <Grid container spacing={2}>
+            {horariosVisiblesEnPeriodo.map((h) => (
+              <Grid item xs={12} md={6} key={h.id}>
+                <Card
+                  variant="outlined"
                   sx={{
-                    py: 1.8,
-                    px: 2.5,
                     borderRadius: 2.5,
-                    fontWeight: 700,
-                    fontSize: '0.95rem',
-                    justifyContent: 'flex-start',
-                    textAlign: 'left',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
-                    '&:hover': {
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-                    },
+                    height: '100%',
+                    transition: '0.2s',
+                    '&:hover': { borderColor: 'primary.main' },
                   }}
                 >
-                  <Box textTransform="none">
-                    <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                      Aplicar una Plantilla
-                    </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.95 }}>
-                      Reutilizá un modelo de horario guardado previamente
-                    </Typography>
-                  </Box>
-                </Button>
-              )}
-            </Box>
-          </Paper>
-        </Grid>
-
-        {/* COLUMNA DERECHA: FRANJAS HORARIAS VIGENTES ESTA SEMANA */}
-        <Grid item xs={12} md={7}>
-          <Paper sx={{ p: 3, borderRadius: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.06)', height: '100%' }}>
-            <Box display="flex" justifyContent="space-between" alignItems="center" mb={2.5}>
-              <Box display="flex" alignItems="center" gap={1}>
-                <MedicalIcon color="primary" />
-                <Typography variant="h6" fontWeight={700}>
-                  Franjas Vigentes esta Semana ({horariosVisiblesEnSemana.length})
-                </Typography>
-              </Box>
-              <Typography variant="caption" color="text.secondary" fontWeight={500}>
-                {currentWeekStart.format('DD/MM')} al {currentWeekStart.add(6, 'day').format('DD/MM')}
-              </Typography>
-            </Box>
-
-            {loading ? (
-              <Box display="flex" justifyContent="center" py={4}>
-                <CircularProgress />
-              </Box>
-            ) : horariosVisiblesEnSemana.length === 0 ? (
-              <Alert severity="info" sx={{ borderRadius: 2 }}>
-                No tienes franjas horarias configuradas para la semana actual. Haz clic en el botón de la izquierda <strong>"Agregar Franja De Turnos"</strong> o <strong>"Aplicar una Plantilla"</strong> para habilitar tus turnos.
-              </Alert>
-            ) : (
-              <Grid container spacing={2}>
-                {horariosVisiblesEnSemana.map((h) => (
-                  <Grid item xs={12} key={h.id}>
-                    <Card variant="outlined" sx={{ borderRadius: 2.5, transition: '0.2s', '&:hover': { borderColor: 'primary.main', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' } }}>
-                      <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                        <Box display="flex" justifyContent="space-between" alignItems="center">
-                          <Box display="flex" alignItems="center" gap={1.5}>
-                            <MedicalIcon color="primary" />
-                            <Box>
-                              <Typography fontWeight={700}>
-                                {h.especialidad ? h.especialidad.nombre : 'General'} — {h.diaSemana ? `Todos los ${h.diaSemana}` : `Fecha Puntual: ${h.fecha}`}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                {h.horaInicio} hs a {h.horaFin} hs ({h.duracionTurnoMinutos} min/turno)
-                              </Typography>
-                              {(h.diaSemana || h.fechaDesde || h.fechaHasta) && (
-                                <Typography variant="caption" color="primary.main" fontWeight={600} display="block">
-                                  📅 Vigencia: {calcularFechaInicioVigencia(h.fechaDesde, h.diaSemana)} ➔ {calcularFechaHastaVigencia(h.fechaDesde, h.fechaHasta, h.diaSemana)}
-                                </Typography>
-                              )}
-                            </Box>
-                          </Box>
-
-                          <Box display="flex" gap={0.5}>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => handleOpenEditModal(h)}
-                              title="Editar Franja ⚙️"
-                              aria-label={`Configurar franja horaria ${h.horaInicio} a ${h.horaFin}`}
-                            >
-                              <SettingsIcon fontSize="small" />
-                            </IconButton>
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => setSelectedHorarioDelete(h)}
-                              title="Eliminar Franja"
-                              aria-label={`Eliminar franja horaria ${h.horaInicio} a ${h.horaFin}`}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Box>
+                  <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+                    <Box display="flex" justifyContent="space-between" alignItems="center" gap={1}>
+                      <Box display="flex" alignItems="center" gap={1.5} minWidth={0}>
+                        <MedicalIcon color="primary" />
+                        <Box minWidth={0}>
+                          <Typography fontWeight={700}>
+                            {h.especialidad ? h.especialidad.nombre : 'General'} —{' '}
+                            {h.diaSemana ? `Todos los ${h.diaSemana}` : `Fecha Puntual: ${h.fecha}`}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {h.horaInicio} hs a {h.horaFin} hs ({h.duracionTurnoMinutos} min/turno)
+                          </Typography>
+                          {(h.diaSemana || h.fechaDesde || h.fechaHasta) && (
+                            <Typography variant="caption" color="primary.main" fontWeight={600} display="block">
+                              Vigencia: {calcularFechaInicioVigencia(h.fechaDesde, h.diaSemana)} ➔{' '}
+                              {calcularFechaHastaVigencia(h.fechaDesde, h.fechaHasta, h.diaSemana)}
+                            </Typography>
+                          )}
                         </Box>
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                ))}
+                      </Box>
+
+                      <Box display="flex" gap={0.5} flexShrink={0}>
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => handleOpenEditModal(h)}
+                          title="Editar Franja"
+                          aria-label={`Configurar franja horaria ${h.horaInicio} a ${h.horaFin}`}
+                        >
+                          <SettingsIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => setSelectedHorarioDelete(h)}
+                          title="Eliminar Franja"
+                          aria-label={`Eliminar franja horaria ${h.horaInicio} a ${h.horaFin}`}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </Box>
+                  </CardContent>
+                </Card>
               </Grid>
-            )}
-          </Paper>
-        </Grid>
-      </Grid>
+            ))}
+          </Grid>
+        )}
+      </Paper>
     </>
   );
 };

@@ -208,7 +208,7 @@ const MisTurnos = () => {
           >
             <Tab value={entidadId} label="Mis Turnos (Titular)" sx={{ fontWeight: 700 }} />
             {menores.map((m) => (
-              <Tab key={m.id} value={m.id} label={`🧒 ${m.nombre} ${m.apellido}`} sx={{ fontWeight: 600 }} />
+              <Tab key={m.id} value={m.id} label={`${m.nombre} ${m.apellido}`} sx={{ fontWeight: 600 }} />
             ))}
           </Tabs>
         </Box>

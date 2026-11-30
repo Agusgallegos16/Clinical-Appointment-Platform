@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -104,7 +105,7 @@ public class TurnoService {
 
     @Transactional
     public TurnoResponseDTO reservarTurno(TurnoReservaDTO dto) {
-        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now())) {
+        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now(clock))) {
             throw new IllegalArgumentException("No se pueden reservar turnos para fechas o momentos del pasado.");
         }
 
@@ -127,6 +128,13 @@ public class TurnoService {
             throw new AccessDeniedException("Acceso denegado: No tiene permisos para agendar turnos a nombre de este paciente.");
         }
 
+        if (!esAdmin && !esSecretaria && doctor.isTieneAdvertenciaBloqueante()) {
+            String msgBloqueo = (doctor.getMensajeAdvertenciaBloqueante() != null && !doctor.getMensajeAdvertenciaBloqueante().isBlank())
+                    ? doctor.getMensajeAdvertenciaBloqueante().trim()
+                    : "Este profesional no admite autogestión de turnos en este momento. Por favor comuníquese con secretaría.";
+            throw new IllegalStateException(msgBloqueo);
+        }
+
         if (!paciente.isPerfilCompleto()) {
             throw new PerfilIncompletoException(
                     "El perfil del paciente debe estar completo (DNI, teléfono y fecha de nacimiento) para poder reservar un turno.",
@@ -138,7 +146,7 @@ public class TurnoService {
 
         Turno guardado;
         try {
-            guardado = turnoRepository.save(turno);
+            guardado = turnoRepository.saveAndFlush(turno);
         } catch (org.springframework.dao.DataIntegrityViolationException dive) {
             throw new IllegalStateException("El horario seleccionado acaba de ser reservado por otro usuario. Por favor elija otro turno disponible.");
         }
@@ -153,7 +161,7 @@ public class TurnoService {
 
     @Transactional
     public TurnoResponseDTO reservarTurnoSecretaria(TurnoReservaSecretariaDTO dto) {
-        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now())) {
+        if (dto.getFechaHora() == null || dto.getFechaHora().isBefore(LocalDateTime.now(clock))) {
             throw new IllegalArgumentException("No se pueden reservar turnos para fechas o momentos del pasado.");
         }
 
@@ -168,7 +176,7 @@ public class TurnoService {
 
         Turno guardado;
         try {
-            guardado = turnoRepository.save(turno);
+            guardado = turnoRepository.saveAndFlush(turno);
         } catch (org.springframework.dao.DataIntegrityViolationException dive) {
             throw new IllegalStateException("El horario seleccionado acaba de ser reservado por otro usuario. Por favor elija otro turno disponible.");
         }
@@ -214,7 +222,7 @@ public class TurnoService {
 
         // Regla de Negocio: Anticipación Mínima (24 horas) para cancelaciones de Pacientes
         if (!esStaff) {
-            LocalDateTime ahora = LocalDateTime.now();
+            LocalDateTime ahora = LocalDateTime.now(clock);
             LocalDateTime fechaHoraTurno = turno.getFechaHora();
             if (fechaHoraTurno == null || fechaHoraTurno.isBefore(ahora.plusHours(24))) {
                 String mensaje = String.format(
@@ -301,7 +309,7 @@ public class TurnoService {
                 .orElseThrow(() -> new IllegalArgumentException("Turno no encontrado con ID: " + turnoId));
         securityUtils.verificarAccesoDoctor(turno.getDoctor(), false);
 
-        turno.transicionarA(nuevoEstado);
+        turno.transicionarA(nuevoEstado, LocalDateTime.now(clock));
         Turno actualizado = turnoRepository.save(turno);
         if (auditLogService != null) {
             String actorRole = securityUtils.esAdmin() ? "ADMIN" : "DOCTOR";
@@ -351,9 +359,9 @@ public class TurnoService {
         }
     }
 
-    public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
-        Doctor doctor = doctorService.obtenerPorId(doctorId);
+    private static final long MAX_DIAS_RANGO_AGENDA = 93L;
 
+    private void verificarPermisoAgendaDoctor(Doctor doctor) {
         String emailAutenticado = securityUtils.obtenerEmailUsuarioAutenticado();
         if (emailAutenticado == null) {
             throw new AccessDeniedException("Debe incluir un Token JWT válido en el encabezado Authorization para realizar esta acción.");
@@ -364,6 +372,11 @@ public class TurnoService {
         if (!esAdmin && !esSecretaria && !doctor.getUsuario().getEmail().equalsIgnoreCase(emailAutenticado)) {
             throw new AccessDeniedException("Acceso denegado: No tiene permiso para ver la agenda de otro profesional.");
         }
+    }
+
+    public List<TurnoResponseDTO> obtenerAgendaDoctor(UUID doctorId, LocalDate fecha) {
+        Doctor doctor = doctorService.obtenerPorId(doctorId);
+        verificarPermisoAgendaDoctor(doctor);
 
         LocalDateTime inicio = fecha.atStartOfDay();
         LocalDateTime fin = fecha.atTime(23, 59, 59);
@@ -379,6 +392,34 @@ public class TurnoService {
                     if (!p1 && p2) return 1;
                     return t1.getFechaHora().compareTo(t2.getFechaHora());
                 })
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TurnoResponseDTO> obtenerAgendaDoctorRango(UUID doctorId, LocalDate desde, LocalDate hasta) {
+        Doctor doctor = doctorService.buscarPorId(doctorId).orElse(null);
+        securityUtils.verificarAccesoDoctor(doctor, true);
+        if (doctor == null) {
+            throw new IllegalArgumentException("Doctor no encontrado con ID: " + doctorId);
+        }
+
+        if (desde == null || hasta == null) {
+            throw new IllegalArgumentException("Las fechas 'desde' y 'hasta' son obligatorias.");
+        }
+        if (hasta.isBefore(desde)) {
+            throw new IllegalArgumentException("La fecha 'hasta' no puede ser anterior a 'desde'.");
+        }
+        if (ChronoUnit.DAYS.between(desde, hasta) > MAX_DIAS_RANGO_AGENDA) {
+            throw new IllegalArgumentException("El rango de fechas no puede superar los " + MAX_DIAS_RANGO_AGENDA + " días.");
+        }
+
+        LocalDateTime inicio = desde.atStartOfDay();
+        LocalDateTime fin = hasta.atTime(23, 59, 59);
+
+        return turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNotOrderByFechaHoraAsc(
+                        doctorId, inicio, fin, EstadoTurno.CANCELADO)
+                .stream()
+                .map(this::mapearResponseDTO)
                 .collect(Collectors.toList());
     }
 
@@ -400,6 +441,26 @@ public class TurnoService {
         return turnoRepository.findByDoctorIdAndFechaHoraBetweenOrderByFechaHoraAsc(doctorId, inicio, fin)
                 .stream()
                 .map(this::mapearResponseDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocalDateTime[]> obtenerRangosOcupadosDoctor(UUID doctorId, LocalDate fecha) {
+        LocalDateTime inicioDia = fecha.atStartOfDay();
+        LocalDateTime finDia = fecha.atTime(23, 59, 59);
+        return turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
+                        doctorId, inicioDia, finDia, EstadoTurno.CANCELADO)
+                .stream()
+                .map(t -> new LocalDateTime[]{t.getFechaHora(), t.getFechaHoraFin()})
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocalDateTime[]> obtenerRangosOcupadosDoctorDesde(UUID doctorId, LocalDateTime desde) {
+        return turnoRepository.findByDoctorIdAndFechaHoraGreaterThanEqualAndEstadoNot(
+                        doctorId, desde, EstadoTurno.CANCELADO)
+                .stream()
+                .map(t -> new LocalDateTime[]{t.getFechaHora(), t.getFechaHoraFin()})
                 .collect(Collectors.toList());
     }
 
@@ -482,6 +543,36 @@ public class TurnoService {
             throw new IllegalStateException("El horario seleccionado ya no se encuentra configurado o fue deshabilitado por el profesional.");
         }
 
+        boolean slotCompatibleEspecialidad = doctorService.existeSlotActivoParaEspecialidad(
+                doctor.getId(), fechaHora.toLocalDate(), fechaHora.toLocalTime(), especialidad.getId());
+        if (!slotCompatibleEspecialidad) {
+            throw new IllegalStateException("El horario seleccionado no está habilitado para la especialidad " + especialidad.getNombre() + ".");
+        }
+
+        int duracionMinutos = doctorService
+                .buscarSlotCompatible(doctor.getId(), fechaHora.toLocalDate(), fechaHora.toLocalTime(), especialidad.getId())
+                .map(SlotHorario::getDuracionMinutos)
+                .filter(d -> d > 0)
+                .orElse(30);
+
+        LocalDateTime nuevoFin = fechaHora.plusMinutes(duracionMinutos);
+        LocalDateTime inicioDia = fechaHora.toLocalDate().atStartOfDay();
+        LocalDateTime finDia = fechaHora.toLocalDate().atTime(23, 59, 59);
+
+        List<Turno> turnosActivosDoctor = turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
+                doctor.getId(), inicioDia, finDia, EstadoTurno.CANCELADO);
+        if (turnosActivosDoctor != null && turnosActivosDoctor.stream()
+                .anyMatch(t -> haySolapamiento(fechaHora, nuevoFin, t.getFechaHora(), t.getFechaHoraFin()))) {
+            throw new IllegalStateException("El horario seleccionado se superpone con otro turno ya reservado.");
+        }
+
+        List<Turno> turnosActivosPaciente = turnoRepository.findByPacienteIdAndFechaHoraBetweenAndEstadoNot(
+                paciente.getId(), inicioDia, finDia, EstadoTurno.CANCELADO);
+        if (turnosActivosPaciente != null && turnosActivosPaciente.stream()
+                .anyMatch(t -> haySolapamiento(fechaHora, nuevoFin, t.getFechaHora(), t.getFechaHoraFin()))) {
+            throw new IllegalStateException("El paciente ya posee una cita médica agendada para este mismo día y horario.");
+        }
+
         boolean poseeOS = tieneOS != null && tieneOS;
         String osNombre = poseeOS
                 ? (osIngresada != null && !osIngresada.trim().isEmpty() ? osIngresada.trim() : "Obra Social")
@@ -492,11 +583,19 @@ public class TurnoService {
                 .doctor(doctor)
                 .especialidad(especialidad)
                 .fechaHora(fechaHora)
+                .duracionMinutos(duracionMinutos)
                 .estado(EstadoTurno.CONFIRMADO)
                 .motivoConsulta(motivo)
                 .tieneObraSocial(poseeOS)
                 .obraSocial(osNombre)
                 .build();
+    }
+
+    private boolean haySolapamiento(LocalDateTime inicioA, LocalDateTime finA, LocalDateTime inicioB, LocalDateTime finB) {
+        if (inicioA == null || finA == null || inicioB == null || finB == null) {
+            return false;
+        }
+        return inicioA.isBefore(finB) && inicioB.isBefore(finA);
     }
 
     private String obtenerEmailNotificacionPaciente(Paciente paciente) {
@@ -535,6 +634,7 @@ public class TurnoService {
                 .especialidadId(turno.getEspecialidad() != null ? turno.getEspecialidad().getId() : null)
                 .especialidadNombre(turno.getEspecialidad() != null ? turno.getEspecialidad().getNombre() : null)
                 .fechaHora(turno.getFechaHora())
+                .duracionMinutos(turno.getDuracionMinutosEfectiva())
                 .estado(turno.getEstado())
                 .motivoConsulta(turno.getMotivoConsulta())
                 .motivoCancelacion(turno.getMotivoCancelacion())

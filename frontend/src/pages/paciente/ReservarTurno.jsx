@@ -767,7 +767,15 @@ const ReservarTurno = () => {
           </Paper>
 
           <Box display="flex" gap={2}>
-            <Button variant="outlined" onClick={() => setActiveStep(pasoHorarioIndex)}>
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setActiveStep(pasoHorarioIndex);
+                if (selectedDoctor && selectedFecha) {
+                  cargarDisponibilidad(selectedDoctor.id, selectedFecha, selectedEspecialidad?.id);
+                }
+              }}
+            >
               Volver
             </Button>
             <Button

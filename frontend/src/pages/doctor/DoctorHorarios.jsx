@@ -1,49 +1,84 @@
 import React from 'react';
-import { Box } from '@mui/material';
+import { Alert, Box, Snackbar } from '@mui/material';
 import { useDoctorHorarios } from './horarios/hooks/useDoctorHorarios';
 import HorariosHeaderToolbar from './horarios/components/HorariosHeaderToolbar';
 import HorariosCalendarGrid from './horarios/components/HorariosCalendarGrid';
 import ModalFranjaManual from './horarios/components/ModalFranjaManual';
 import ModalAplicarPlantilla from './horarios/components/ModalAplicarPlantilla';
-import ModalBloqueoSlot from './horarios/components/ModalBloqueoSlot';
 import ModalEditarHorario from './horarios/components/ModalEditarHorario';
 import {
   ModalError,
   ModalLimpiarSemana,
   ModalEliminarFranja,
 } from './horarios/components/ModalConfirmacionAccion';
+import TurnoDetailDrawer from './agenda/TurnoDetailDrawer';
+import CancelarTurnoDialog from './agenda/CancelarTurnoDialog';
+import SlotConfirmDialog from './agenda/SlotConfirmDialog';
 
 const DoctorHorarios = () => {
   const h = useDoctorHorarios();
 
   return (
     <Box>
-      {/* CABECERA PRINCIPAL Y ALERTAS */}
+      {/* CABECERA PRINCIPAL Y ACCIONES RÁPIDAS */}
       <HorariosHeaderToolbar
-        totalTurnosSemana={h.totalTurnosSemana}
         success={h.success}
+        onClearSuccess={() => h.setSuccess('')}
+        onOpenManualWizard={h.handleOpenManualWizard}
+        onOpenTemplateWizard={h.handleOpenTemplateWizard}
+        hasPlantillas={h.plantillas.length > 0}
+        disponibleParaTurnos={h.doctorInfo?.disponibleParaTurnos}
       />
 
-      {/* PLANILLA MATRIZ CALENDARIO Y LISTADO DE FRANJAS */}
+      {/* CALENDARIO UNIFICADO FULLCALENDAR V6 Y LISTADO DE FRANJAS */}
       <HorariosCalendarGrid
+        turnos={h.turnos}
+        slots={h.slots}
+        loadingCalendar={h.loadingCalendar}
+        calendarError={h.calendarError}
+        onVisibleRangeChange={h.handleVisibleRangeChange}
+        onRefreshCalendar={h.recargarCalendarioActual}
+        onSelectTurno={h.handleSelectTurno}
+        onSelectSlotLibre={h.handleSelectSlotLibre}
         currentWeekStart={h.currentWeekStart}
-        handlePrevWeek={h.handlePrevWeek}
-        handleToday={h.handleToday}
-        handleNextWeek={h.handleNextWeek}
         setShowClearWeekModal={h.setShowClearWeekModal}
-        weekDaysWithDates={h.weekDaysWithDates}
-        timeSlots={h.timeSlots}
-        weekSlotsByDate={h.weekSlotsByDate}
-        coveredRowsByDate={h.coveredRowsByDate}
-        currentMinutesToday={h.currentMinutesToday}
-        setSelectedSlotBlock={h.setSelectedSlotBlock}
-        handleOpenManualWizard={h.handleOpenManualWizard}
-        plantillas={h.plantillas}
-        handleOpenTemplateWizard={h.handleOpenTemplateWizard}
-        horariosVisiblesEnSemana={h.horariosVisiblesEnSemana}
-        loading={h.loading}
+        horariosVisiblesEnPeriodo={h.horariosVisiblesEnPeriodo}
+        loadingHorarios={h.loadingHorarios}
         handleOpenEditModal={h.handleOpenEditModal}
         setSelectedHorarioDelete={h.setSelectedHorarioDelete}
+      />
+
+      {/* DRAWER LATERAL CONTEXTUAL PARA TURNOS RESERVADOS */}
+      <TurnoDetailDrawer
+        open={Boolean(h.selectedTurno)}
+        turno={h.selectedTurno}
+        duracionMinutos={h.selectedTurnoDuration}
+        updatingId={h.updatingTurnoId}
+        onClose={h.handleCloseTurnoDrawer}
+        onCambiarEstado={h.handleCambiarEstado}
+        onSolicitarCancelacion={h.handleOpenCancelDialog}
+      />
+
+      {/* MODAL CANCELACIÓN DE TURNO CON JUSTIFICACIÓN OBLIGATORIA */}
+      <CancelarTurnoDialog
+        open={h.cancelDialogOpen}
+        turno={h.turnoACancelar}
+        motivo={h.motivoCancelacion}
+        error={h.cancelError}
+        submitting={h.submittingCancel}
+        onChangeMotivo={h.setMotivoCancelacion}
+        onClose={h.handleCloseCancelDialog}
+        onConfirm={h.handleConfirmarCancelacionDoctor}
+      />
+
+      {/* MODAL CONFIRMACIÓN PARA DESHABILITAR HORARIO LIBRE */}
+      <SlotConfirmDialog
+        open={Boolean(h.slotToDisable)}
+        slotInfo={h.slotToDisable}
+        submitting={h.submittingSlotDisable}
+        error={h.slotDisableError}
+        onClose={() => h.setSlotToDisable(null)}
+        onConfirm={h.handleConfirmarDeshabilitarSlot}
       />
 
       {/* WIZARD MODAL: AGREGAR FRANJA HORARIA MANUAL */}
@@ -104,14 +139,6 @@ const DoctorHorarios = () => {
         handleAplicar={h.handleAplicarPlantillaWizard}
       />
 
-      {/* MODAL BLOQUEAR / DESHABILITAR SLOT INDIVIDUAL */}
-      <ModalBloqueoSlot
-        selectedSlotBlock={h.selectedSlotBlock}
-        onClose={() => h.setSelectedSlotBlock(null)}
-        blocking={h.blocking}
-        handleBloquearSlotIndividual={h.handleBloquearSlotIndividual}
-      />
-
       {/* MODAL CONFIGURAR / EDITAR FRANJA HORARIA */}
       <ModalEditarHorario
         editingHorario={h.editingHorario}
@@ -145,6 +172,28 @@ const DoctorHorarios = () => {
         deleting={h.deleting}
         handleConfirmEliminarHorario={h.handleConfirmEliminarHorario}
       />
+
+      {/* TOAST DE FEEDBACK */}
+      <Snackbar
+        key={h.toast.key}
+        open={h.toast.open}
+        autoHideDuration={2500}
+        onClose={(_, reason) => {
+          if (reason === 'clickaway') return;
+          h.setToast((prev) => ({ ...prev, open: false }));
+        }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => h.setToast((prev) => ({ ...prev, open: false }))}
+          severity={h.toast.severity}
+          variant="filled"
+          elevation={6}
+          sx={{ width: '100%' }}
+        >
+          {h.toast.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 };

@@ -74,6 +74,7 @@ class TurnoServiceSecretariaTest {
                 .build();
 
         lenient().when(doctorService.existeSlotActivo(any(), any(), any())).thenReturn(true);
+        lenient().when(doctorService.existeSlotActivoParaEspecialidad(any(), any(), any(), any())).thenReturn(true);
     }
 
     @Test
@@ -125,7 +126,7 @@ class TurnoServiceSecretariaTest {
                 .obraSocial("OSDE")
                 .build();
 
-        when(turnoRepository.save(any(Turno.class))).thenReturn(turnoGuardado);
+        when(turnoRepository.saveAndFlush(any(Turno.class))).thenReturn(turnoGuardado);
 
         TurnoResponseDTO response = turnoService.reservarTurnoSecretaria(dto);
 
@@ -137,7 +138,7 @@ class TurnoServiceSecretariaTest {
         verify(pacienteService).obtenerORegistrarPacienteExpress(
                 dto.getNombre(), dto.getApellido(), dto.getDni(), dto.getTelefono(), dto.getEmail(), dto.getFechaNacimiento()
         );
-        verify(turnoRepository, times(1)).save(any(Turno.class));
+        verify(turnoRepository, times(1)).saveAndFlush(any(Turno.class));
         verify(eventPublisher, times(1)).publishEvent(any(TurnoReservadoEvent.class));
     }
 
@@ -191,14 +192,14 @@ class TurnoServiceSecretariaTest {
                 .obraSocial("Particular / Sin Obra Social")
                 .build();
 
-        when(turnoRepository.save(any(Turno.class))).thenReturn(turnoGuardado);
+        when(turnoRepository.saveAndFlush(any(Turno.class))).thenReturn(turnoGuardado);
 
         TurnoResponseDTO response = turnoService.reservarTurnoSecretaria(dto);
 
         assertNotNull(response);
         assertEquals(pacienteExistente.getId(), response.getPacienteId());
 
-        verify(turnoRepository, times(1)).save(any(Turno.class));
+        verify(turnoRepository, times(1)).saveAndFlush(any(Turno.class));
         verify(eventPublisher, times(1)).publishEvent(any(TurnoReservadoEvent.class));
     }
 }
