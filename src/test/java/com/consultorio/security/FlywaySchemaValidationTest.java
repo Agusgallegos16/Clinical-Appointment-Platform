@@ -96,6 +96,9 @@ class FlywaySchemaValidationTest {
                     )
                     """);
             st.execute("INSERT INTO usuarios (email, password, rol) VALUES ('legacy@test.com', 'hash', 'PACIENTE')");
+            st.execute("INSERT INTO turnos (id, estado) VALUES ('11111111-1111-1111-1111-111111111111', 'CONFIRMADO')");
+            st.execute("INSERT INTO slots_horario (doctor_id, fecha, hora_inicio, hora_fin, duracion_minutos, es_puntual) VALUES ('22222222-2222-2222-2222-222222222222', DATE '2026-12-10', TIME '09:00:00', TIME '09:30:00', 30, FALSE)");
+            st.execute("INSERT INTO slots_horario (doctor_id, fecha, hora_inicio, hora_fin, duracion_minutos, es_puntual) VALUES ('22222222-2222-2222-2222-222222222222', DATE '2026-12-10', TIME '09:00:00', TIME '09:30:00', 30, FALSE)");
         }
 
         Flyway legacyFlyway = Flyway.configure()
@@ -127,6 +130,14 @@ class FlywaySchemaValidationTest {
             try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM audit_log")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getInt(1)).isEqualTo(0);
+            }
+            try (ResultSet rs = st.executeQuery("SELECT duracion_minutos FROM turnos WHERE id = '11111111-1111-1111-1111-111111111111'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("duracion_minutos")).isEqualTo(30);
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM slots_horario")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(1);
             }
         }
     }

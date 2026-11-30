@@ -56,6 +56,11 @@ public class DoctorAgendaService {
 
     @Transactional
     public HorarioAtencion agregarHorarioAtencion(UUID doctorId, HorarioAtencionDTO dto) {
+        return agregarHorarioAtencion(doctorId, dto, false);
+    }
+
+    @Transactional
+    public HorarioAtencion agregarHorarioAtencion(UUID doctorId, HorarioAtencionDTO dto, boolean permitirPreservarOcupados) {
         Doctor doctorCheck = doctorRepository.findById(doctorId).orElse(null);
         securityUtils.verificarAccesoDoctor(doctorCheck, false);
         if (doctorCheck == null) {
@@ -81,7 +86,7 @@ public class DoctorAgendaService {
         int duracion = dto.getDuracionTurnoMinutos() > 0 ? dto.getDuracionTurnoMinutos() : 30;
 
         // Validar que los slots propuestos no colisionen con slots existentes en la base de datos
-        validarNoColisionSlots(doctorId, dto.getDiaSemana(), dto.getFecha(), dto.getFechaDesde(), dto.getFechaHasta(), dto.getHoraInicio(), dto.getHoraFin(), duracion);
+        validarNoColisionSlots(doctorId, dto.getDiaSemana(), dto.getFecha(), dto.getFechaDesde(), dto.getFechaHasta(), dto.getHoraInicio(), dto.getHoraFin(), duracion, permitirPreservarOcupados);
 
         Especialidad especialidad = null;
         if (dto.getEspecialidadId() != null) {
@@ -129,11 +134,12 @@ public class DoctorAgendaService {
         validarRangoHorarioYDuracion(dto.getHoraInicio(), dto.getHoraFin(), dto.getDuracionTurnoMinutos());
         int duracion = dto.getDuracionTurnoMinutos() > 0 ? dto.getDuracionTurnoMinutos() : 30;
 
-        // Eliminar temporalmente los slots del horario anterior para poder re-validar e instanciar
+        // Eliminar temporalmente los slots libres del horario anterior para poder re-validar e instanciar
         eliminarSlotsDeHorario(horario);
+        slotHorarioRepository.flush();
 
-        // Validar colisiones
-        validarNoColisionSlots(horario.getDoctor().getId(), dto.getDiaSemana(), dto.getFecha(), dto.getFechaDesde(), dto.getFechaHasta(), dto.getHoraInicio(), dto.getHoraFin(), duracion);
+        // Validar colisiones (permitiendo preservar slots ya ocupados por turnos activos)
+        validarNoColisionSlots(horario.getDoctor().getId(), dto.getDiaSemana(), dto.getFecha(), dto.getFechaDesde(), dto.getFechaHasta(), dto.getHoraInicio(), dto.getHoraFin(), duracion, true);
 
         Especialidad especialidad = null;
         if (dto.getEspecialidadId() != null) {
@@ -173,7 +179,9 @@ public class DoctorAgendaService {
         HorarioAtencion horario = horarioAtencionRepository.findById(horarioId).orElse(null);
         securityUtils.verificarAccesoDoctor(horario != null ? horario.getDoctor() : null, false);
         if (horario != null) {
+            doctorRepository.findByIdWithLock(horario.getDoctor().getId());
             eliminarSlotsDeHorario(horario);
+            slotHorarioRepository.flush();
             horarioAtencionRepository.delete(horario);
         }
     }
@@ -182,6 +190,10 @@ public class DoctorAgendaService {
     public void limpiarHorariosSemana(UUID doctorId, LocalDate desde, LocalDate hasta) {
         Doctor doctor = doctorRepository.findById(doctorId).orElse(null);
         securityUtils.verificarAccesoDoctor(doctor, false);
+        if (doctor == null) {
+            return;
+        }
+        doctorRepository.findByIdWithLock(doctorId);
 
         List<SlotHorario> slotsSemana = slotHorarioRepository.findByDoctorIdAndFechaBetween(doctorId, desde, hasta);
         List<Turno> turnosActivos = turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
@@ -208,6 +220,13 @@ public class DoctorAgendaService {
 
     @Transactional
     public void limpiarHorariosPorFecha(UUID doctorId, LocalDate fecha) {
+        Doctor doctor = doctorRepository.findById(doctorId).orElse(null);
+        securityUtils.verificarAccesoDoctor(doctor, false);
+        if (doctor == null) {
+            return;
+        }
+        doctorRepository.findByIdWithLock(doctorId);
+
         List<SlotHorario> slotsFecha = slotHorarioRepository.findByDoctorIdAndFecha(doctorId, fecha);
         List<Turno> turnosActivos = turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
                 doctorId, fecha.atStartOfDay(), fecha.atTime(23, 59, 59), EstadoTurno.CANCELADO);
@@ -224,6 +243,13 @@ public class DoctorAgendaService {
 
     @Transactional
     public void limpiarHorariosPorDiaSemana(UUID doctorId, DiaSemana diaSemana) {
+        Doctor doctor = doctorRepository.findById(doctorId).orElse(null);
+        securityUtils.verificarAccesoDoctor(doctor, false);
+        if (doctor == null) {
+            return;
+        }
+        doctorRepository.findByIdWithLock(doctorId);
+
         List<HorarioAtencion> previos = horarioAtencionRepository.findByDoctorId(doctorId).stream()
                 .filter(h -> h.getFecha() == null && h.getDiaSemana() == diaSemana)
                 .collect(Collectors.toList());
@@ -330,8 +356,9 @@ public class DoctorAgendaService {
         SlotHorario slot = slotHorarioRepository.findById(slotId).orElse(null);
         securityUtils.verificarAccesoDoctor(slot != null ? slot.getDoctor() : null, true);
         if (slot != null) {
+            doctorRepository.findByIdWithLock(slot.getDoctor().getId());
             if (seSuperponeConTurnoActivo(slot.getDoctor().getId(), slot.getFecha(), slot.getHoraInicio(), slot.getHoraFin())) {
-                throw new IllegalStateException("No se puede deshabilitar este horario porque tiene un turno activo reservado. Cancelá el turno primero.");
+                throw new IllegalStateException("No se puede deshabilitar este horario porque tiene un turno activo reservado. Cancele el turno primero.");
             }
             slotHorarioRepository.delete(slot);
         }
@@ -377,7 +404,7 @@ public class DoctorAgendaService {
     }
 
     private boolean seSuperponeConAlgunTurno(LocalDate fecha, LocalTime horaInicio, LocalTime horaFin, List<Turno> turnosActivos) {
-        if (turnosActivos == null || turnosActivos.isEmpty() || fecha == null || horaInicio == null || horaFin == null) {
+        if (turnosActivos == null || turnosActivos.isEmpty() || fecha == null || horaInicio == null || horaFin == null || !horaFin.isAfter(horaInicio)) {
             return false;
         }
         LocalDateTime slotInicio = LocalDateTime.of(fecha, horaInicio);
@@ -427,7 +454,7 @@ public class DoctorAgendaService {
         }
     }
 
-    private void validarNoColisionSlots(UUID doctorId, DiaSemana diaSemana, LocalDate fecha, LocalDate fechaDesde, LocalDate fechaHasta, LocalTime horaInicio, LocalTime horaFin, int duracionMinutos) {
+    private void validarNoColisionSlots(UUID doctorId, DiaSemana diaSemana, LocalDate fecha, LocalDate fechaDesde, LocalDate fechaHasta, LocalTime horaInicio, LocalTime horaFin, int duracionMinutos, boolean permitirPreservarOcupados) {
         List<LocalDate> fechasAEvaluar = new ArrayList<>();
         if (fecha != null) {
             fechasAEvaluar.add(fecha);
@@ -446,9 +473,13 @@ public class DoctorAgendaService {
 
         List<LocalTime[]> rangosPropuestos = new ArrayList<>();
         LocalTime actual = horaInicio;
-        while (actual.plusMinutes(duracion).isBefore(horaFin) || actual.plusMinutes(duracion).equals(horaFin)) {
-            rangosPropuestos.add(new LocalTime[]{actual, actual.plusMinutes(duracion)});
-            actual = actual.plusMinutes(duracion);
+        while (true) {
+            LocalTime siguiente = actual.plusMinutes(duracion);
+            if (!siguiente.isAfter(actual) || siguiente.isAfter(horaFin)) {
+                break;
+            }
+            rangosPropuestos.add(new LocalTime[]{actual, siguiente});
+            actual = siguiente;
         }
 
         if (rangosPropuestos.isEmpty()) {
@@ -457,6 +488,13 @@ public class DoctorAgendaService {
 
         for (LocalDate dateTarget : fechasAEvaluar) {
             List<SlotHorario> slotsExistentes = slotHorarioRepository.findByDoctorIdAndFecha(doctorId, dateTarget);
+            if (permitirPreservarOcupados && !slotsExistentes.isEmpty()) {
+                List<Turno> turnosActivos = turnoRepository.findByDoctorIdAndFechaHoraBetweenAndEstadoNot(
+                        doctorId, dateTarget.atStartOfDay(), dateTarget.atTime(23, 59, 59), EstadoTurno.CANCELADO);
+                slotsExistentes = slotsExistentes.stream()
+                        .filter(s -> !seSuperponeConAlgunTurno(s.getFecha(), s.getHoraInicio(), s.getHoraFin(), turnosActivos))
+                        .collect(Collectors.toList());
+            }
 
             for (LocalTime[] rango : rangosPropuestos) {
                 LocalTime pStart = rango[0];
@@ -554,9 +592,12 @@ public class DoctorAgendaService {
         int duracion = duracionMinutos > 0 ? duracionMinutos : 30;
 
         List<SlotHorario> nuevosSlots = new ArrayList<>();
-        while (actual.plusMinutes(duracion).isBefore(horaFin) || actual.plusMinutes(duracion).equals(horaFin)) {
+        while (true) {
             LocalTime slotStart = actual;
             LocalTime slotEnd = actual.plusMinutes(duracion);
+            if (!slotEnd.isAfter(slotStart) || slotEnd.isAfter(horaFin)) {
+                break;
+            }
 
             // No crear slot si colisiona con algún slot remanente (puntual u ocupado preservado) o turno activo
             boolean chocaConRemanente = remanentes.stream()
@@ -567,7 +608,7 @@ public class DoctorAgendaService {
                 nuevosSlots.add(construirSlot(doctor, especialidad, fecha, slotStart, slotEnd, duracion, esPuntual));
             }
 
-            actual = actual.plusMinutes(duracion);
+            actual = slotEnd;
         }
 
         if (!nuevosSlots.isEmpty()) {

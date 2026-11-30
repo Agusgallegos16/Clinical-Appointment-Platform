@@ -375,4 +375,98 @@ class TurnoOverlapAndSlotProtectionPhase2Test {
                         LocalTime.of(10, 30)
                 );
     }
+
+    @Test
+    @DisplayName("B1: aplicarPlantilla y actualizarHorarioAtencion preservan slot con turno activo y crean slots circundantes")
+    void aplicarPlantillaYActualizarHorario_conSlotOcupadoPreservado_sucedeCorrectamente() {
+        LocalDate fechaA = LocalDate.now(clock).plusDays(6);
+        LocalDate fechaB = LocalDate.now(clock).plusDays(7);
+        autenticarComo(emailDoctorA, "DOCTOR");
+
+        // Fecha A: franja previa 09:00-11:00 con turno confirmado a las 09:30
+        HorarioAtencionDTO previoA = new HorarioAtencionDTO();
+        previoA.setFecha(fechaA);
+        previoA.setHoraInicio(LocalTime.of(9, 0));
+        previoA.setHoraFin(LocalTime.of(11, 0));
+        previoA.setDuracionTurnoMinutos(30);
+        previoA.setEspecialidadId(cardiologia.getId());
+        doctorAgendaService.agregarHorarioAtencion(doctorA.getId(), previoA);
+
+        turnoRepository.save(Turno.builder()
+                .doctor(doctorA).paciente(paciente1).especialidad(cardiologia)
+                .fechaHora(LocalDateTime.of(fechaA, LocalTime.of(9, 30)))
+                .duracionMinutos(30).estado(EstadoTurno.CONFIRMADO).build());
+
+        // Aplicar plantilla 09:00-12:00 sobre fecha A con turno activo en 09:30
+        DetallePlantillaDTO detalle = new DetallePlantillaDTO();
+        detalle.setEspecialidadId(cardiologia.getId());
+        detalle.setHoraInicio(LocalTime.of(9, 0));
+        detalle.setHoraFin(LocalTime.of(12, 0));
+        detalle.setDuracionTurnoMinutos(30);
+        CrearPlantillaDTO crearPlantilla = new CrearPlantillaDTO();
+        crearPlantilla.setNombre("Mañana Extendida");
+        crearPlantilla.setDetalles(List.of(detalle));
+        PlantillaAgenda plantilla = plantillaAgendaService.crearPlantilla(doctorA.getId(), crearPlantilla);
+
+        AplicarPlantillaDTO aplicar = new AplicarPlantillaDTO();
+        aplicar.setPlantillaId(plantilla.getId());
+        aplicar.setFecha(fechaA);
+        plantillaAgendaService.aplicarPlantilla(doctorA.getId(), aplicar);
+
+        assertThat(slotHorarioRepository.findByDoctorIdAndFecha(doctorA.getId(), fechaA))
+                .extracting(SlotHorario::getHoraInicio)
+                .containsExactlyInAnyOrder(
+                        LocalTime.of(9, 0), LocalTime.of(9, 30), LocalTime.of(10, 0),
+                        LocalTime.of(10, 30), LocalTime.of(11, 0), LocalTime.of(11, 30)
+                );
+
+        // Fecha B: franja previa 09:00-11:00 con turno confirmado en 09:30, extendida via actualizarHorarioAtencion a 09:00-12:00
+        HorarioAtencionDTO previoB = new HorarioAtencionDTO();
+        previoB.setFecha(fechaB);
+        previoB.setHoraInicio(LocalTime.of(9, 0));
+        previoB.setHoraFin(LocalTime.of(11, 0));
+        previoB.setDuracionTurnoMinutos(30);
+        previoB.setEspecialidadId(cardiologia.getId());
+        HorarioAtencion horarioB = doctorAgendaService.agregarHorarioAtencion(doctorA.getId(), previoB);
+
+        turnoRepository.save(Turno.builder()
+                .doctor(doctorA).paciente(paciente2).especialidad(cardiologia)
+                .fechaHora(LocalDateTime.of(fechaB, LocalTime.of(9, 30)))
+                .duracionMinutos(30).estado(EstadoTurno.CONFIRMADO).build());
+
+        HorarioAtencionDTO editadoB = new HorarioAtencionDTO();
+        editadoB.setFecha(fechaB);
+        editadoB.setHoraInicio(LocalTime.of(9, 0));
+        editadoB.setHoraFin(LocalTime.of(12, 0));
+        editadoB.setDuracionTurnoMinutos(30);
+        editadoB.setEspecialidadId(cardiologia.getId());
+        doctorAgendaService.actualizarHorarioAtencion(horarioB.getId(), editadoB);
+
+        assertThat(slotHorarioRepository.findByDoctorIdAndFecha(doctorA.getId(), fechaB))
+                .extracting(SlotHorario::getHoraInicio)
+                .containsExactlyInAnyOrder(
+                        LocalTime.of(9, 0), LocalTime.of(9, 30), LocalTime.of(10, 0),
+                        LocalTime.of(10, 30), LocalTime.of(11, 0), LocalTime.of(11, 30)
+                );
+    }
+
+    @Test
+    @DisplayName("Horario cercano a medianoche (23:00-23:55 con duración 30 min) no entra en bucle infinito")
+    void agregarHorarioAtencion_cercaDeMedianoche_noBucleInfinito() {
+        LocalDate fechaFutura = LocalDate.now(clock).plusDays(8);
+        autenticarComo(emailDoctorA, "DOCTOR");
+
+        HorarioAtencionDTO dto = new HorarioAtencionDTO();
+        dto.setFecha(fechaFutura);
+        dto.setHoraInicio(LocalTime.of(23, 0));
+        dto.setHoraFin(LocalTime.of(23, 55));
+        dto.setDuracionTurnoMinutos(30);
+        dto.setEspecialidadId(cardiologia.getId());
+
+        doctorAgendaService.agregarHorarioAtencion(doctorA.getId(), dto);
+
+        assertThat(slotHorarioRepository.findByDoctorIdAndFecha(doctorA.getId(), fechaFutura))
+                .extracting(SlotHorario::getHoraInicio)
+                .containsExactly(LocalTime.of(23, 0));
+    }
 }

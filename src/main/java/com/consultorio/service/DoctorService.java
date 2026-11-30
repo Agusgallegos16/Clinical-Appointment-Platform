@@ -214,6 +214,11 @@ public class DoctorService {
     }
 
     @Transactional
+    public HorarioAtencion agregarHorarioAtencionDesdePlantilla(UUID doctorId, HorarioAtencionDTO dto) {
+        return doctorAgendaService.agregarHorarioAtencion(doctorId, dto, true);
+    }
+
+    @Transactional
     public HorarioAtencion actualizarHorarioAtencion(Long horarioId, HorarioAtencionDTO dto) {
         return doctorAgendaService.actualizarHorarioAtencion(horarioId, dto);
     }
