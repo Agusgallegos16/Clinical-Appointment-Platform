@@ -18,7 +18,7 @@ const NAVIGATION_BY_ROLE = {
     { text: 'Inicio', Icon: DashboardIcon, path: '/paciente' },
     { text: 'Reservar Turno', Icon: EventNoteIcon, path: '/paciente/reservar' },
     { text: 'Mis Turnos', Icon: CalendarIcon, path: '/paciente/turnos' },
-    { text: 'Gestionar menores a cargo', Icon: ChildIcon, path: '/paciente/menores' },
+    { text: 'Menores a cargo', Icon: ChildIcon, path: '/paciente/menores' },
   ],
   DOCTOR: [
     { text: 'Inicio', Icon: DashboardIcon, path: '/doctor' },
