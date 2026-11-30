@@ -1,118 +1,239 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Box,
-  Typography,
-  Card,
-  CardContent,
-  Grid,
-  TextField,
-  Chip,
-  Button,
-  CircularProgress,
   Alert,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  LinearProgress,
   Paper,
-  Tabs,
-  Tab,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Avatar,
   Snackbar,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import {
-  CheckCircle as CheckIcon,
-  Cancel as CancelIcon,
-  PersonOff as PersonOffIcon,
-  Block as BlockIcon,
+  CalendarViewDay as DayViewIcon,
+  CalendarViewMonth as MonthViewIcon,
+  CalendarViewWeek as WeekViewIcon,
+  ChevronLeft as ChevronLeftIcon,
+  ChevronRight as ChevronRightIcon,
   Refresh as RefreshIcon,
+  Today as TodayIcon,
 } from '@mui/icons-material';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import esLocale from '@fullcalendar/core/locales/es';
+import dayjs from 'dayjs';
+import 'dayjs/locale/es';
+
 import { useAuth } from '../../context/AuthContext';
 import { doctorService } from '../../api/doctorService';
 import { turnoService } from '../../api/turnoService';
-import { pacienteService } from '../../api/pacienteService';
 import { isCancel } from '../../api/axiosClient';
-import dayjs from 'dayjs';
-
 import GoogleCalendarButton from '../../components/GoogleCalendarButton';
+
+import DoctorCalendarStyles from './agenda/DoctorCalendarStyles';
+import TurnoDetailDrawer from './agenda/TurnoDetailDrawer';
+import CancelarTurnoDialog from './agenda/CancelarTurnoDialog';
+import SlotConfirmDialog from './agenda/SlotConfirmDialog';
+import {
+  AGENDA_FILTERS,
+  STATUS_META,
+  buildDoctorCalendarEvents,
+  computeCalendarTimeBounds,
+} from './agenda/doctorAgendaEvents';
+
+const LEGEND_KEYS = ['CONFIRMADO', 'PENDIENTE', 'COMPLETADO', 'AUSENTE', 'LIBRE'];
 
 const DoctorAgenda = () => {
   const { entidadId } = useAuth();
-  const [fecha, setFecha] = useState(dayjs().format('YYYY-MM-DD'));
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+
+  const calendarRef = useRef(null);
+  const fetchAbortRef = useRef(null);
+  const userPickedViewRef = useRef(false);
+
+  const [activeView, setActiveView] = useState(() => (isMobile ? 'timeGridDay' : 'timeGridWeek'));
+  const [calendarTitle, setCalendarTitle] = useState('');
+  const [visibleRange, setVisibleRange] = useState(null);
+
   const [turnos, setTurnos] = useState([]);
-  const [slotsDisponibles, setSlotsDisponibles] = useState([]);
-  const [tabFiltro, setTabFiltro] = useState(0); // 0: Todos, 1: Reservados, 2: Libres
+  const [slots, setSlots] = useState([]);
+  const [filtro, setFiltro] = useState(AGENDA_FILTERS.TODOS);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'warning', key: 0 });
 
-  // Estado para modal de cancelación con justificación obligatoria
+  // Contextual appointment drawer
+  const [selectedTurnoId, setSelectedTurnoId] = useState(null);
+  const [selectedTurnoDuration, setSelectedTurnoDuration] = useState(30);
+
+  // Cancel appointment modal
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [turnoACancelar, setTurnoACancelar] = useState(null);
   const [motivoCancelacion, setMotivoCancelacion] = useState('');
   const [cancelError, setCancelError] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
-  // Estado para modal de ficha y estadísticas del paciente
-  const [pacienteModalOpen, setPacienteModalOpen] = useState(false);
-  const [pacienteStats, setPacienteStats] = useState(null);
-  const [loadingStats, setLoadingStats] = useState(false);
-  const [statsError, setStatsError] = useState('');
+  // Disable free slot confirmation modal
+  const [slotToDisable, setSlotToDisable] = useState(null);
+  const [slotDisableError, setSlotDisableError] = useState('');
+  const [submittingSlotDisable, setSubmittingSlotDisable] = useState(false);
+
+  const mostrarToast = useCallback((message, severity = 'warning') => {
+    setToast({ open: true, message, severity, key: Date.now() });
+  }, []);
+
+  // Automatically adapt default view when crossing mobile/desktop breakpoint if user hasn't forced a view
+  useEffect(() => {
+    if (userPickedViewRef.current) return;
+    const targetView = isMobile ? 'timeGridDay' : 'timeGridWeek';
+    const api = calendarRef.current?.getApi();
+    if (api && api.view.type !== targetView) {
+      api.changeView(targetView);
+    }
+    setActiveView(targetView);
+  }, [isMobile]);
+
+  const cargarAgendaRango = useCallback(
+    async (desde, hasta) => {
+      if (!entidadId || !desde || !hasta) return;
+
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+
+      setLoading(true);
+      setError('');
+      try {
+        const [dataTurnos, dataSlots] = await Promise.all([
+          doctorService.obtenerAgendaRango(entidadId, desde, hasta, { signal: controller.signal }),
+          doctorService.obtenerSlots(entidadId, desde, hasta, { signal: controller.signal }),
+        ]);
+        setTurnos(Array.isArray(dataTurnos) ? dataTurnos : []);
+        setSlots(Array.isArray(dataSlots) ? dataSlots : []);
+      } catch (err) {
+        if (isCancel(err)) {
+          return;
+        }
+        console.error('Error al consultar agenda médica por rango:', err);
+        const mensaje =
+          err.response?.data?.mensaje ||
+          err.response?.data?.message ||
+          'No se pudo cargar la agenda médica para el período seleccionado.';
+        setError(mensaje);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [entidadId]
+  );
 
   useEffect(() => {
-    if (!entidadId) return;
-    const controller = new AbortController();
-    cargarAgenda(fecha, controller.signal);
+    if (!visibleRange) return;
+    cargarAgendaRango(visibleRange.desde, visibleRange.hasta);
+  }, [visibleRange, cargarAgendaRango]);
+
+  useEffect(() => {
     return () => {
-      controller.abort();
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
     };
-  }, [entidadId, fecha]);
+  }, []);
 
-  const cargarAgenda = async (fechaSeleccionada, signal) => {
-    setLoading(true);
-    setError('');
-    try {
-      const [dataTurnos, dataSlots] = await Promise.all([
-        doctorService.obtenerAgenda(entidadId, fechaSeleccionada, { signal }),
-        doctorService.obtenerDisponibilidad(entidadId, fechaSeleccionada, null, { signal }),
-      ]);
-      setTurnos(dataTurnos || []);
-      setSlotsDisponibles(dataSlots || []);
-    } catch (err) {
-      if (isCancel(err)) {
-        return; // Petición cancelada por cambio de fecha o desmontaje
-      }
-      console.error('Error al consultar agenda médica:', err);
-      const mensaje = err.response?.data?.mensaje || err.response?.data?.message || 'Error al consultar la agenda médica y disponibilidad.';
-      setError(mensaje);
-      setTurnos([]);
-      setSlotsDisponibles([]);
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
+  const recargarActual = useCallback(() => {
+    if (visibleRange) {
+      cargarAgendaRango(visibleRange.desde, visibleRange.hasta);
     }
+  }, [visibleRange, cargarAgendaRango]);
+
+  const handleDatesSet = useCallback((dateInfo) => {
+    setCalendarTitle(dateInfo.view.title);
+    setActiveView(dateInfo.view.type);
+
+    const desde = dayjs(dateInfo.start).format('YYYY-MM-DD');
+    const hasta = dayjs(dateInfo.end).subtract(1, 'day').format('YYYY-MM-DD');
+    setVisibleRange((prev) => {
+      if (prev && prev.desde === desde && prev.hasta === hasta) {
+        return prev;
+      }
+      return { desde, hasta };
+    });
+  }, []);
+
+  const handleNavigate = (action) => {
+    const api = calendarRef.current?.getApi();
+    if (!api) return;
+    if (action === 'prev') api.prev();
+    if (action === 'next') api.next();
+    if (action === 'today') api.today();
   };
 
-  const handleDeshabilitarSlot = async (slotId) => {
-    if (!slotId) return;
-    setUpdatingId(`slot-${slotId}`);
-    try {
-      await doctorService.eliminarSlot(slotId);
-      cargarAgenda(fecha);
-    } catch (err) {
-      console.error('Error al deshabilitar slot:', err);
-      setError('No se pudo deshabilitar el horario libre.');
-    } finally {
-      setUpdatingId(null);
+  const handleChangeView = (_, nextView) => {
+    if (!nextView) return;
+    userPickedViewRef.current = true;
+    const api = calendarRef.current?.getApi();
+    if (api) {
+      api.changeView(nextView);
     }
+    setActiveView(nextView);
   };
 
-  const mostrarToast = (message, severity = 'warning') => {
-    setToast({ open: true, message, severity, key: Date.now() });
-  };
+  const { events, counts } = useMemo(
+    () => buildDoctorCalendarEvents({ turnos, slots, filtro, isDark }),
+    [turnos, slots, filtro, isDark]
+  );
+
+  const { slotMinTime, slotMaxTime } = useMemo(
+    () => computeCalendarTimeBounds(events),
+    [events]
+  );
+
+  const selectedTurno = useMemo(() => {
+    if (!selectedTurnoId) return null;
+    return turnos.find((t) => t.id === selectedTurnoId) || null;
+  }, [turnos, selectedTurnoId]);
+
+  const handleEventClick = useCallback((clickInfo) => {
+    const props = clickInfo.event.extendedProps;
+    if (props?.kind === 'TURNO' && props.turno) {
+      setSelectedTurnoId(props.turno.id);
+      setSelectedTurnoDuration(props.duracionMinutos || 30);
+    } else if (props?.kind === 'SLOT_LIBRE' && props.slot) {
+      setSlotDisableError('');
+      setSlotToDisable({
+        id: props.slot.id,
+        fecha: props.fecha,
+        horaInicio: props.horaInicio,
+        horaFin: props.horaFin,
+        duracionMinutos: props.duracionMinutos,
+        especialidadNombre: props.especialidadNombre,
+      });
+    }
+  }, []);
+
+  const handleDateClick = useCallback((info) => {
+    const api = calendarRef.current?.getApi();
+    if (api && api.view.type === 'dayGridMonth') {
+      userPickedViewRef.current = true;
+      api.changeView('timeGridDay', info.dateStr);
+    }
+  }, []);
 
   const handleCambiarEstado = async (turnoId, nuevoEstado, fechaHora = null) => {
     if (
@@ -120,14 +241,20 @@ const DoctorAgenda = () => {
       fechaHora &&
       dayjs(fechaHora).isAfter(dayjs())
     ) {
-      mostrarToast('El horario del turno todavía no pasó. Vuelve a intentarlo mas tarde.', 'warning');
+      mostrarToast('El horario del turno todavía no pasó. Volvé a intentarlo más tarde.', 'warning');
       return;
     }
 
     setUpdatingId(turnoId);
     try {
       await turnoService.cambiarEstado(turnoId, nuevoEstado);
-      cargarAgenda(fecha);
+      mostrarToast(
+        nuevoEstado === 'COMPLETADO'
+          ? 'Turno marcado como completado.'
+          : 'Turno marcado como ausente.',
+        'success'
+      );
+      recargarActual();
     } catch (err) {
       const mensajeBackend = err.response?.data?.mensaje || err.response?.data?.message;
       const esErrorRegla = err.response?.status >= 400 && err.response?.status < 500;
@@ -166,7 +293,9 @@ const DoctorAgenda = () => {
     try {
       await turnoService.cancelarPorDoctor(turnoACancelar.id, motivoCancelacion.trim());
       handleCloseCancelDialog();
-      cargarAgenda(fecha);
+      setSelectedTurnoId(null);
+      mostrarToast('Turno cancelado correctamente.', 'success');
+      recargarActual();
     } catch (err) {
       setCancelError(err.response?.data?.mensaje || 'Error al procesar la cancelación.');
     } finally {
@@ -174,488 +303,366 @@ const DoctorAgenda = () => {
     }
   };
 
-  const handleOpenPacienteModal = async (pacienteId) => {
-    setPacienteModalOpen(true);
-    setLoadingStats(true);
-    setStatsError('');
-    setPacienteStats(null);
+  const handleConfirmarDeshabilitarSlot = async () => {
+    if (!slotToDisable?.id) return;
+    setSubmittingSlotDisable(true);
+    setSlotDisableError('');
     try {
-      const data = await pacienteService.obtenerEstadisticas(pacienteId);
-      setPacienteStats(data);
+      await doctorService.eliminarSlot(slotToDisable.id);
+      setSlotToDisable(null);
+      mostrarToast('Horario libre deshabilitado.', 'success');
+      recargarActual();
     } catch (err) {
-      setStatsError('No se pudo cargar la información y estadísticas del paciente.');
+      setSlotDisableError(
+        err.response?.data?.mensaje ||
+          err.response?.data?.message ||
+          'No se pudo deshabilitar el horario libre.'
+      );
     } finally {
-      setLoadingStats(false);
+      setSubmittingSlotDisable(false);
     }
   };
 
-  const handleClosePacienteModal = () => {
-    setPacienteModalOpen(false);
-    setPacienteStats(null);
-  };
+  const renderEventContent = useCallback((eventInfo) => {
+    const props = eventInfo.event.extendedProps;
+    const isMonthView = eventInfo.view.type === 'dayGridMonth';
 
-  const getChipColor = (estado) => {
-    switch (estado) {
-      case 'COMPLETADO': return 'success';
-      case 'AUSENTE': return 'warning';
-      case 'CANCELADO': return 'error';
-      default: return 'primary';
-    }
-  };
-
-  const turnosReservadosActivos = useMemo(() => {
-    return Array.isArray(turnos) ? turnos.filter((t) => t && t.estado !== 'CANCELADO') : [];
-  }, [turnos]);
-
-  const slotsLibresActivos = useMemo(() => {
-    return Array.isArray(slotsDisponibles) ? slotsDisponibles.filter((s) => s && s.disponible !== false) : [];
-  }, [slotsDisponibles]);
-
-  // Construir lista de todos los items (Reservados + Libres) ordenada por hora
-  const listaTodos = useMemo(() => {
-    const lista = [];
-
-    // Turnos reservados
-    if (Array.isArray(turnos)) {
-      turnos.forEach((t) => {
-        if (t && t.estado !== 'CANCELADO') {
-          lista.push({
-            tipo: 'RESERVADO',
-            hora: t.fechaHora ? dayjs(t.fechaHora).format('HH:mm') : '00:00',
-            fechaHora: t.fechaHora || fecha,
-            datos: t,
-          });
-        }
-      });
+    if (props?.kind === 'SLOT_LIBRE') {
+      return (
+        <Box
+          display="flex"
+          alignItems="center"
+          gap={0.5}
+          sx={{ overflow: 'hidden', width: '100%', lineHeight: 1.2 }}
+        >
+          <Typography
+            variant="caption"
+            fontWeight={600}
+            noWrap
+            sx={{ color: 'inherit', fontSize: isMonthView ? '0.72rem' : '0.74rem' }}
+          >
+            {eventInfo.timeText ? `${eventInfo.timeText} · ` : ''}
+            {props.especialidadNombre ? `Libre (${props.especialidadNombre})` : 'Horario libre'}
+          </Typography>
+        </Box>
+      );
     }
 
-    // Slots libres disponibles
-    if (Array.isArray(slotsDisponibles)) {
-      slotsDisponibles.forEach((s) => {
-        if (!s || s.disponible === false) return;
-        const horaRaw = s.hora;
-        let horaStr = '00:00';
-        if (typeof horaRaw === 'string') {
-          horaStr = horaRaw;
-        } else if (Array.isArray(horaRaw)) {
-          const h = String(horaRaw[0]).padStart(2, '0');
-          const m = String(horaRaw[1]).padStart(2, '0');
-          horaStr = `${h}:${m}`;
-        } else if (horaRaw) {
-          horaStr = String(horaRaw);
-        }
-        const horaCorta = horaStr.substring(0, 5);
-        const fullIsoFechaHora = `${fecha}T${horaStr.length === 5 ? horaStr + ':00' : horaStr}`;
+    const turno = props?.turno;
+    const isCompact = isMonthView || (props?.duracionMinutos || 30) <= 20;
 
-        lista.push({
-          tipo: 'HORARIO LIBRE',
-          hora: horaCorta,
-          fechaHora: fullIsoFechaHora,
-          datos: s,
-        });
-      });
-    }
-
-    // Ordenar cronológicamente
-    lista.sort((a, b) => dayjs(a.fechaHora).valueOf() - dayjs(b.fechaHora).valueOf());
-    return lista;
-  }, [turnos, slotsDisponibles, fecha]);
-
-  // Filtrar según la pestaña activa
-  const listaCombinada = useMemo(() => {
-    if (tabFiltro === 1) return listaTodos.filter((i) => i.tipo === 'RESERVADO');
-    if (tabFiltro === 2) return listaTodos.filter((i) => i.tipo === 'HORARIO LIBRE');
-    return listaTodos;
-  }, [listaTodos, tabFiltro]);
+    return (
+      <Box sx={{ overflow: 'hidden', width: '100%', lineHeight: 1.2 }}>
+        <Typography
+          variant="caption"
+          fontWeight={700}
+          noWrap
+          display="block"
+          sx={{ color: 'inherit', fontSize: isMonthView ? '0.73rem' : '0.78rem' }}
+        >
+          {eventInfo.timeText ? `${eventInfo.timeText} ` : ''}
+          {turno?.pacienteNombre || eventInfo.event.title}
+        </Typography>
+        {!isCompact && turno?.especialidadNombre && (
+          <Typography
+            variant="caption"
+            noWrap
+            display="block"
+            sx={{ color: 'inherit', opacity: 0.82, fontSize: '0.7rem' }}
+          >
+            {turno.especialidadNombre}
+          </Typography>
+        )}
+      </Box>
+    );
+  }, []);
 
   return (
     <Box>
-      <Box display="flex" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" gap={2} mb={3}>
+      {/* Encabezado principal */}
+      <Box
+        display="flex"
+        justifyContent="space-between"
+        alignItems="flex-start"
+        flexWrap="wrap"
+        gap={2}
+        mb={2.5}
+      >
         <Box>
-          <Typography variant="h4" fontWeight={700} color="primary" mb={1}>
+          <Typography variant="h4" fontWeight={700} color="primary" mb={0.5}>
             Mi Agenda
           </Typography>
-          <Typography variant="body1" color="text.secondary">
-            Consultá la lista completa de turnos para el día.
+          <Typography variant="body2" color="text.secondary">
+            Visualizá tus turnos y horarios disponibles en una grilla unificada. Tocá un turno para gestionarlo o un horario libre para deshabilitarlo.
           </Typography>
         </Box>
         <GoogleCalendarButton />
       </Box>
 
-      <Paper sx={{ p: 2.5, mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} sm={6} md={4}>
-            <TextField
-              fullWidth
-              label="Fecha de la Agenda"
-              type="date"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={8}>
-            <Typography variant="body2" color="text.secondary">
-              Mostrando agenda para el <strong>{dayjs(fecha).format('DD/MM/YYYY')}</strong>: {turnosReservadosActivos.length} reservados, {slotsLibresActivos.length} libres.
-            </Typography>
-          </Grid>
-        </Grid>
-      </Paper>
-
-      {/* Pestañas de Filtrado */}
-      <Paper sx={{ mb: 3, p: 0.5, borderRadius: 2 }}>
-        <Tabs
-          value={tabFiltro}
-          onChange={(e, val) => setTabFiltro(val)}
-          indicatorColor="primary"
-          textColor="primary"
-          variant="fullWidth"
-        >
-          <Tab label={`Todos (${listaTodos.length})`} />
-          <Tab label={`Reservados (${turnosReservadosActivos.length})`} />
-          <Tab label={`Libres (${slotsLibresActivos.length})`} />
-        </Tabs>
-      </Paper>
-
-      {error && !loading ? (
+      {error && (
         <Alert
           severity="error"
-          sx={{ mb: 3 }}
+          sx={{ mb: 2, borderRadius: 2 }}
           action={
-            <Button
-              color="inherit"
-              size="small"
-              startIcon={<RefreshIcon />}
-              onClick={() => cargarAgenda(fecha)}
-              sx={{ fontWeight: 600 }}
-            >
+            <Button color="inherit" size="small" onClick={recargarActual}>
               Reintentar
             </Button>
           }
         >
           {error}
         </Alert>
-      ) : loading ? (
-        <Box display="flex" flexDirection="column" alignItems="center" justifyContent="center" py={5}>
-          <CircularProgress size={40} />
-          <Typography variant="body2" color="text.secondary" mt={2}>
-            Cargando agenda médica y turnos asignados...
-          </Typography>
-        </Box>
-      ) : listaCombinada.length === 0 ? (
-        <Alert severity="info">No poseés citas médicas ni horarios libres configurados para esta fecha.</Alert>
-      ) : (
-        <Grid container spacing={2.5}>
-          {listaCombinada.map((item, index) => {
-            const esReservado = item.tipo === 'RESERVADO';
-            const turno = esReservado && item.datos ? item.datos : {};
-            const slot = !esReservado && item.datos ? item.datos : {};
-
-            if (esReservado) {
-              const isPending = turno.estado === 'CONFIRMADO' || turno.estado === 'PENDIENTE';
-              const borderColors = {
-                CONFIRMADO: '#0284c7',
-                PENDIENTE: '#0284c7',
-                COMPLETADO: '#22c55e',
-                AUSENTE: '#f59e0b',
-                CANCELADO: '#ef4444',
-              };
-
-              return (
-                <Grid item xs={12} key={`turno-${turno.id}`}>
-                  <Card sx={{ borderLeft: `6px solid ${borderColors[turno.estado] || '#0284c7'}`, opacity: isPending ? 1 : 0.88 }}>
-                    <CardContent sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 2 }}>
-                      <Box sx={{ minWidth: 0, wordBreak: 'break-word' }}>
-                        <Box display="flex" alignItems="center" gap={1.5} mb={0.5}>
-                          <Typography variant="h6" fontWeight={700} color="primary">
-                            {item.hora} hs
-                          </Typography>
-                          <Chip
-                            label={`RESERVADO: ${turno.estado || 'CONFIRMADO'}`}
-                            color={getChipColor(turno.estado)}
-                            size="small"
-                            sx={{ fontWeight: 700 }}
-                          />
-                        </Box>
-
-                        <Typography
-                          variant="subtitle1"
-                          fontWeight={700}
-                          onClick={() => handleOpenPacienteModal(turno.pacienteId)}
-                          sx={{
-                            cursor: 'pointer',
-                            color: 'primary.main',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 0.6,
-                            transition: '0.2s',
-                            '&:hover': { textDecoration: 'underline', color: 'primary.dark' },
-                          }}
-                          title="Ver ficha del paciente e historial de asistencias"
-                        >
-                          👤 Paciente: {turno.pacienteNombre}
-                        </Typography>
-
-                        <Typography variant="body2" color="text.secondary">
-                          🏥 <strong>Especialidad: </strong> {turno.especialidadNombre || 'Consulta General'}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" mt={0.5}>
-                          💳 <strong>Cobertura Indicada:</strong> {turno.obraSocial || (turno.tieneObraSocial ? 'Obra Social' : 'Particular / Sin Obra Social')}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" mt={0.5}>
-                          💬 <strong>Motivo:</strong> {turno.motivoConsulta || 'Sin especificar'}
-                        </Typography>
-
-                        {turno.estado === 'CANCELADO' && turno.motivoCancelacion && (
-                          <Typography variant="body2" color="error" mt={0.5} fontWeight={600}>
-                            ❌ <strong>Justificación de Cancelación:</strong> {turno.motivoCancelacion}
-                          </Typography>
-                        )}
-
-                        {turno.googleEventId && (
-                          <Chip
-                            label="📅 Sincronizado en Google Calendar"
-                            size="small"
-                            color="info"
-                            variant="outlined"
-                            sx={{ mt: 1, fontWeight: 500 }}
-                          />
-                        )}
-                      </Box>
-
-                      {turno.estado !== 'COMPLETADO' && turno.estado !== 'CANCELADO' && turno.estado !== 'AUSENTE' && (
-                        <Box display="flex" gap={1} flexWrap="wrap" sx={{ width: { xs: '100%', sm: 'auto' } }}>
-                          <Button
-                            variant="contained"
-                            color="success"
-                            size="small"
-                            startIcon={<CheckIcon />}
-                            disabled={updatingId === turno.id}
-                            onClick={() => handleCambiarEstado(turno.id, 'COMPLETADO', turno.fechaHora)}
-                          >
-                            Completar
-                          </Button>
-
-                          <Button
-                            variant="outlined"
-                            color="warning"
-                            size="small"
-                            startIcon={<PersonOffIcon />}
-                            disabled={updatingId === turno.id}
-                            onClick={() => handleCambiarEstado(turno.id, 'AUSENTE', turno.fechaHora)}
-                          >
-                            Marcar Ausente
-                          </Button>
-
-                          <Button
-                            variant="outlined"
-                            color="error"
-                            size="small"
-                            startIcon={<CancelIcon />}
-                            disabled={updatingId === turno.id}
-                            onClick={() => handleOpenCancelDialog(turno)}
-                          >
-                            Cancelar
-                          </Button>
-                        </Box>
-                      )}
-                    </CardContent>
-                  </Card>
-                </Grid>
-              );
-            }
-
-            // Renderizar Tarjeta de Horario Libre
-            return (
-              <Grid item xs={12} key={`slot-${index}`}>
-                <Card sx={{ borderLeft: '6px solid #22c55e', borderRadius: 2 }}>
-                  <CardContent sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 2 }}>
-                    <Box>
-                      <Box display="flex" alignItems="center" gap={1.5} mb={0.5}>
-                        <Typography variant="h6" fontWeight={700} color="primary">
-                          {item.hora} hs
-                        </Typography>
-                        <Chip
-                          label="HORARIO LIBRE"
-                          color="success"
-                          size="small"
-                          sx={{ fontWeight: 700 }}
-                        />
-                      </Box>
-                      <Typography variant="body2" fontWeight={600} color="text.primary">
-                        🏥 Especialidad: {slot.especialidadNombre || 'Consulta General (Cualquier especialidad)'}
-                      </Typography>
-                    </Box>
-
-                    {slot?.id && (
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        size="small"
-                        startIcon={<BlockIcon />}
-                        disabled={updatingId === `slot-${slot.id}`}
-                        onClick={() => handleDeshabilitarSlot(slot.id)}
-                      >
-                        {updatingId === `slot-${slot.id}` ? <CircularProgress size={20} color="inherit" /> : 'Deshabilitar Turno'}
-                      </Button>
-                    )}
-                  </CardContent>
-                </Card>
-              </Grid>
-            );
-          })}
-        </Grid>
       )}
 
-      {/* Modal Justificación de Cancelación Obligatoria */}
-      <Dialog open={cancelDialogOpen} onClose={handleCloseCancelDialog} maxWidth="xs" fullWidth aria-labelledby="cancelar-doctor-dialog-title">
-        <DialogTitle id="cancelar-doctor-dialog-title" sx={{ color: 'error.main', fontWeight: 700 }}>
-          Cancelar Cita Médica
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" mb={2}>
-            Por favor ingresá el motivo de la cancelación. Esta justificación será enviada por correo al paciente.
-          </Typography>
-          {cancelError && <Alert severity="error" sx={{ mb: 2 }}>{cancelError}</Alert>}
-          <TextField
-            fullWidth
-            multiline
-            rows={3}
-            label="Motivo de Cancelación"
-            value={motivoCancelacion}
-            onChange={(e) => setMotivoCancelacion(e.target.value)}
-            required
-            placeholder="Ej: Ausencia imprevista del profesional..."
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseCancelDialog} color="inherit" disabled={submittingCancel}>
-            Volver
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={handleConfirmarCancelacionDoctor}
-            disabled={submittingCancel || !motivoCancelacion.trim()}
-          >
-            {submittingCancel ? <CircularProgress size={20} color="inherit" /> : 'Confirmar Cancelación'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Modal Ficha y Estadísticas del Paciente */}
-      <Dialog open={pacienteModalOpen} onClose={handleClosePacienteModal} maxWidth="sm" fullWidth aria-labelledby="paciente-stats-dialog-title">
-        <DialogTitle id="paciente-stats-dialog-title" sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32 }}>👤</Avatar>
-          Ficha e Historial del Paciente
-        </DialogTitle>
-        <DialogContent dividers>
-          {loadingStats ? (
-            <Box display="flex" justifyContent="center" py={4}>
-              <CircularProgress />
+      {/* Barra de controles del calendario */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 1.5, md: 2 },
+          mb: 2,
+          borderRadius: 3,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+        }}
+      >
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1.5}
+        >
+          {/* Navegación temporal */}
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            <Box
+              display="inline-flex"
+              alignItems="center"
+              border="1px solid"
+              borderColor="divider"
+              borderRadius={2}
+              overflow="hidden"
+            >
+              <Tooltip title="Período anterior">
+                <IconButton size="small" onClick={() => handleNavigate('prev')} aria-label="Período anterior">
+                  <ChevronLeftIcon />
+                </IconButton>
+              </Tooltip>
+              <Button
+                size="small"
+                color="inherit"
+                startIcon={<TodayIcon fontSize="small" />}
+                onClick={() => handleNavigate('today')}
+                sx={{ px: 1.5, py: 0.5, borderRadius: 0, minWidth: 'auto' }}
+              >
+                Hoy
+              </Button>
+              <Tooltip title="Período siguiente">
+                <IconButton size="small" onClick={() => handleNavigate('next')} aria-label="Período siguiente">
+                  <ChevronRightIcon />
+                </IconButton>
+              </Tooltip>
             </Box>
-          ) : statsError ? (
-            <Alert severity="error">{statsError}</Alert>
-          ) : pacienteStats ? (
-            <Box display="flex" flexDirection="column" gap={2}>
-              <Box p={2} bgcolor="action.hover" borderRadius={2} border="1px solid" borderColor="divider">
-                <Typography variant="h6" fontWeight={700} color="primary">
-                  {pacienteStats.nombre} {pacienteStats.apellido}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" mt={0.5}>
-                  🪪 <strong>DNI:</strong> {pacienteStats.dni || 'Sin especificar'} | 📞 <strong>Teléfono:</strong> {pacienteStats.telefono || 'Sin registrar'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" mt={0.5}>
-                  📧 <strong>Email:</strong> {pacienteStats.email || 'Sin cuenta web'}
-                </Typography>
-                {pacienteStats.fechaNacimiento && (
-                  <Typography variant="body2" color="text.secondary" mt={0.5}>
-                    🎂 <strong>Nacimiento:</strong> {dayjs(pacienteStats.fechaNacimiento).format('DD/MM/YYYY')} {pacienteStats.edad ? `(${pacienteStats.edad} años)` : ''}
+
+            <Typography
+              variant="h6"
+              fontWeight={700}
+              sx={{ textTransform: 'capitalize', ml: { xs: 0, sm: 0.5 } }}
+            >
+              {calendarTitle}
+            </Typography>
+          </Box>
+
+          {/* Selector de vista + recargar */}
+          <Box display="flex" alignItems="center" gap={1}>
+            <ToggleButtonGroup
+              value={activeView}
+              exclusive
+              onChange={handleChangeView}
+              size="small"
+              aria-label="Cambiar vista del calendario"
+            >
+              <ToggleButton value="timeGridWeek" aria-label="Vista semanal">
+                <WeekViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Semana
+                </Box>
+              </ToggleButton>
+              <ToggleButton value="timeGridDay" aria-label="Vista diaria">
+                <DayViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Día
+                </Box>
+              </ToggleButton>
+              <ToggleButton value="dayGridMonth" aria-label="Vista mensual">
+                <MonthViewIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.5 } }} />
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Mes
+                </Box>
+              </ToggleButton>
+            </ToggleButtonGroup>
+
+            <Tooltip title="Actualizar agenda">
+              <span>
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={recargarActual}
+                  disabled={loading}
+                  aria-label="Actualizar agenda"
+                  sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
+                >
+                  <RefreshIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>
+        </Box>
+
+        {/* Filtros rápidos + leyenda compacta */}
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1.5}
+          pt={1}
+          borderTop="1px solid"
+          borderColor="divider"
+        >
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            {[
+              { key: AGENDA_FILTERS.TODOS, label: `Todos (${counts.todos})` },
+              { key: AGENDA_FILTERS.RESERVADOS, label: `Reservados (${counts.reservados})` },
+              { key: AGENDA_FILTERS.LIBRES, label: `Libres (${counts.libres})` },
+            ].map((item) => (
+              <Chip
+                key={item.key}
+                label={item.label}
+                clickable
+                size="small"
+                color={filtro === item.key ? 'primary' : 'default'}
+                variant={filtro === item.key ? 'filled' : 'outlined'}
+                onClick={() => setFiltro(item.key)}
+                sx={{ fontWeight: 600 }}
+              />
+            ))}
+          </Box>
+
+          <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
+            {LEGEND_KEYS.map((key) => {
+              const meta = STATUS_META[key];
+              const swatch = isDark ? meta.dark : meta.light;
+              return (
+                <Box key={key} display="inline-flex" alignItems="center" gap={0.6}>
+                  <Box
+                    sx={{
+                      width: 11,
+                      height: 11,
+                      borderRadius: '3px',
+                      bgcolor: swatch.bg,
+                      border: key === 'LIBRE' ? `1.5px dashed ${swatch.border}` : `2px solid ${swatch.border}`,
+                    }}
+                  />
+                  <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                    {meta.label}
                   </Typography>
-                )}
-              </Box>
+                </Box>
+              );
+            })}
+          </Box>
+        </Box>
+      </Paper>
 
-              <Typography variant="subtitle2" fontWeight={700} color="text.primary">
-                📊 Distribución de Asistencia ({pacienteStats.totalTurnos} Citas Totales):
-              </Typography>
+      {/* Contenedor FullCalendar v6 */}
+      <Paper
+        elevation={0}
+        sx={{
+          borderRadius: 3,
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <Box sx={{ height: 3, width: '100%' }}>
+          {loading && <LinearProgress sx={{ height: 3 }} />}
+        </Box>
 
-              {/* Barra Multicolor de Distribución */}
-              <Box sx={{ width: '100%', height: 24, borderRadius: 12, bgcolor: 'action.hover', overflow: 'hidden', display: 'flex', my: 1.5, boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.08)' }}>
-                <Box sx={{ width: `${pacienteStats.porcentajeCompletados || 0}%`, bgcolor: '#22c55e', transition: '0.3s' }} title={`Completados: ${pacienteStats.porcentajeCompletados || 0}%`} />
-                <Box sx={{ width: `${pacienteStats.porcentajeAusentes || 0}%`, bgcolor: '#f59e0b', transition: '0.3s' }} title={`Ausentes: ${pacienteStats.porcentajeAusentes || 0}%`} />
-                <Box sx={{ width: `${pacienteStats.porcentajeCancelados || 0}%`, bgcolor: '#ef4444', transition: '0.3s' }} title={`Cancelados: ${pacienteStats.porcentajeCancelados || 0}%`} />
-                <Box sx={{ width: `${pacienteStats.porcentajePendientes || 0}%`, bgcolor: '#0284c7', transition: '0.3s' }} title={`Pendientes: ${pacienteStats.porcentajePendientes || 0}%`} />
-              </Box>
+        <DoctorCalendarStyles sx={{ p: { xs: 1, sm: 1.5 } }}>
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+            locale={esLocale}
+            initialView={activeView}
+            headerToolbar={false}
+            firstDay={1}
+            allDaySlot={false}
+            nowIndicator
+            stickyHeaderDates
+            expandRows
+            dayMaxEvents={3}
+            slotDuration="00:30:00"
+            slotMinTime={slotMinTime}
+            slotMaxTime={slotMaxTime}
+            slotLabelFormat={{
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }}
+            eventTimeFormat={{
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }}
+            height="auto"
+            contentHeight={isMobile ? 560 : 660}
+            events={events}
+            datesSet={handleDatesSet}
+            eventClick={handleEventClick}
+            dateClick={handleDateClick}
+            eventContent={renderEventContent}
+            moreLinkText={(num) => `+${num} más`}
+            noEventsText="No hay turnos ni horarios cargados en este período."
+          />
+        </DoctorCalendarStyles>
+      </Paper>
 
-              {/* Leyendas con Puntos Indicadores */}
-              <Grid container spacing={1.5} mt={0.5}>
-                <Grid item xs={6} sm={3}>
-                  <Box display="flex" alignItems="center" gap={1.2}>
-                    <span style={{ width: 18, height: 18, borderRadius: '50%', backgroundColor: '#22c55e', display: 'inline-block', flexShrink: 0, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}></span>
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {pacienteStats.porcentajeCompletados || 0}%
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Completadas ({pacienteStats.totalCompletados || 0})
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Box display="flex" alignItems="center" gap={1.2}>
-                    <span style={{ width: 18, height: 18, borderRadius: '50%', backgroundColor: '#f59e0b', display: 'inline-block', flexShrink: 0, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}></span>
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {pacienteStats.porcentajeAusentes || 0}%
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Ausencias ({pacienteStats.totalAusentes || 0})
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Box display="flex" alignItems="center" gap={1.2}>
-                    <span style={{ width: 18, height: 18, borderRadius: '50%', backgroundColor: '#ef4444', display: 'inline-block', flexShrink: 0, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}></span>
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {pacienteStats.porcentajeCancelados || 0}%
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Cancelados ({pacienteStats.totalCancelados || 0})
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Box display="flex" alignItems="center" gap={1.2}>
-                    <span style={{ width: 18, height: 18, borderRadius: '50%', backgroundColor: '#0284c7', display: 'inline-block', flexShrink: 0, boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}></span>
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {pacienteStats.porcentajePendientes || 0}%
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Pendientes ({pacienteStats.totalPendientes || 0})
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Grid>
-              </Grid>
-            </Box>
-          ) : null}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleClosePacienteModal} color="primary" variant="contained">
-            Cerrar Ficha
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Drawer lateral contextual del turno */}
+      <TurnoDetailDrawer
+        open={Boolean(selectedTurno)}
+        turno={selectedTurno}
+        duracionMinutos={selectedTurnoDuration}
+        updatingId={updatingId}
+        onClose={() => setSelectedTurnoId(null)}
+        onCambiarEstado={handleCambiarEstado}
+        onSolicitarCancelacion={handleOpenCancelDialog}
+      />
 
+      {/* Modal de justificación de cancelación obligatoria */}
+      <CancelarTurnoDialog
+        open={cancelDialogOpen}
+        turno={turnoACancelar}
+        motivo={motivoCancelacion}
+        error={cancelError}
+        submitting={submittingCancel}
+        onChangeMotivo={setMotivoCancelacion}
+        onClose={handleCloseCancelDialog}
+        onConfirm={handleConfirmarCancelacionDoctor}
+      />
+
+      {/* Modal de confirmación para deshabilitar horario libre */}
+      <SlotConfirmDialog
+        open={Boolean(slotToDisable)}
+        slotInfo={slotToDisable}
+        submitting={submittingSlotDisable}
+        error={slotDisableError}
+        onClose={() => setSlotToDisable(null)}
+        onConfirm={handleConfirmarDeshabilitarSlot}
+      />
+
+      {/* Toast de feedback */}
       <Snackbar
         key={toast.key}
         open={toast.open}
-        autoHideDuration={2000}
+        autoHideDuration={2500}
         onClose={(_, reason) => {
           if (reason === 'clickaway') return;
           setToast((prev) => ({ ...prev, open: false }));

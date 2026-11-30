@@ -99,6 +99,17 @@ export const doctorService = {
     return response.data;
   },
 
+  obtenerAgendaRango: async (id, desdeStr, hastaStr, options = {}) => {
+    const response = await axiosClient.get(`/doctores/${id}/agenda/rango`, {
+      ...options,
+      params: {
+        desde: desdeStr,
+        hasta: hastaStr,
+      },
+    });
+    return response.data;
+  },
+
   agregarHorario: async (id, horarioData) => {
     const response = await axiosClient.post(`/doctores/${id}/horarios`, horarioData);
     return response.data;
@@ -124,12 +135,12 @@ export const doctorService = {
     return response.data;
   },
 
-  obtenerSlots: async (doctorId, desdeStr = null, hastaStr = null) => {
+  obtenerSlots: async (doctorId, desdeStr = null, hastaStr = null, options = {}) => {
     let url = `/doctores/${doctorId}/slots`;
     if (desdeStr && hastaStr) {
       url += `?desde=${desdeStr}&hasta=${hastaStr}`;
     }
-    const response = await axiosClient.get(url);
+    const response = await axiosClient.get(url, options);
     return response.data;
   },
 
