@@ -41,7 +41,7 @@ import {
   AddCircleOutline as AddCircleOutlineIcon,
 } from '@mui/icons-material';
 import dayjs from 'dayjs';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { isCancel } from '../../api/axiosClient';
 import { doctorService } from '../../api/doctorService';
 import { turnoService } from '../../api/turnoService';
 import ModalAgendarSecretaria from '../../components/secretaria/ModalAgendarSecretaria';
@@ -53,6 +53,7 @@ import {
   buildFechaHoraISO,
   formatFechaHoraResumen,
   formatLocalTimeToHHmm,
+  isPastSlot,
   normalizeFechaISO,
 } from '../../utils/turnoSlotUtils';
 
@@ -82,6 +83,19 @@ const SecretariaAgenda = () => {
   const [mensajeProximoTurno, setMensajeProximoTurno] = useState(null);
   const slotCardRefs = useRef({});
   const lastScrolledKeyRef = useRef(null);
+  const agendaAbortRef = useRef(null);
+
+  useEffect(() => {
+    slotCardRefs.current = {};
+  }, [fecha, selectedDoctor]);
+
+  useEffect(() => {
+    return () => {
+      if (agendaAbortRef.current) {
+        agendaAbortRef.current.abort();
+      }
+    };
+  }, []);
 
   const [modalAgendarOpen, setModalAgendarOpen] = useState(false);
   const [selectedSlotParaAgendar, setSelectedSlotParaAgendar] = useState(null);
@@ -165,21 +179,32 @@ const SecretariaAgenda = () => {
   };
 
   const cargarAgendaYDisponibilidad = async (doctorId, fechaSel, espFiltro = '') => {
+    if (agendaAbortRef.current) {
+      agendaAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    agendaAbortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
       const [agendaData, dispData] = await Promise.all([
-        doctorService.obtenerAgenda(doctorId, fechaSel),
-        doctorService.obtenerDisponibilidad(doctorId, fechaSel, espFiltro || null),
+        doctorService.obtenerAgenda(doctorId, fechaSel, { signal: controller.signal }),
+        doctorService.obtenerDisponibilidad(doctorId, fechaSel, espFiltro || null, { signal: controller.signal }),
       ]);
 
       setAgendaTurnos(agendaData || []);
       setSlotsDisponibles(dispData || []);
     } catch (err) {
+      if (isCancel(err)) {
+        return;
+      }
       console.error('Error al cargar agenda y disponibilidad:', err);
       setError('Error al consultar la agenda del médico.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   };
 
@@ -367,17 +392,20 @@ const SecretariaAgenda = () => {
     return Array.isArray(slotsDisponibles) ? slotsDisponibles.filter((s) => s && s.disponible !== false) : [];
   }, [slotsDisponibles]);
 
-  // Combinar todos los turnos reservados y slots libres en una lista ordenada por hora
+  // Combinar todos los turnos reservados y slots libres (sin pasados ni duplicados sobre horas ocupadas)
   const listaTodos = useMemo(() => {
     const lista = [];
+    const occupiedHours = new Set();
 
     // Añadir turnos reservados
     if (Array.isArray(agendaTurnos)) {
       agendaTurnos.forEach((t) => {
         if (t && t.estado !== 'CANCELADO') {
+          const horaTurno = dayjs(t.fechaHora).format('HH:mm');
+          occupiedHours.add(horaTurno);
           lista.push({
             tipo: 'RESERVADO',
-            hora: dayjs(t.fechaHora).format('HH:mm'),
+            hora: horaTurno,
             fechaHora: t.fechaHora,
             especialidadId: t.especialidadId,
             especialidadNombre: t.especialidadNombre,
@@ -387,12 +415,18 @@ const SecretariaAgenda = () => {
       });
     }
 
-    // Añadir slots libres que verdaderamente estén disponibles
+    // Añadir slots libres futuros que no estén ocupados ni repetidos
+    const seenFreeHours = new Set();
+    const now = dayjs();
     if (Array.isArray(slotsDisponibles)) {
       slotsDisponibles.forEach((s) => {
         if (!s || s.disponible === false) return;
 
         const horaCorta = formatLocalTimeToHHmm(s.hora);
+        if (occupiedHours.has(horaCorta) || seenFreeHours.has(horaCorta) || isPastSlot(fecha, horaCorta, now)) {
+          return;
+        }
+        seenFreeHours.add(horaCorta);
         const fullIsoFechaHora = buildFechaHoraISO(fecha, horaCorta);
 
         lista.push({
@@ -411,27 +445,39 @@ const SecretariaAgenda = () => {
     return lista;
   }, [agendaTurnos, slotsDisponibles, fecha]);
 
-  const listaFinal = useMemo(() => {
-    let listaFiltrada = listaTodos;
-
-    // Filtrar por especialidad en el cliente en caso de que esté seleccionada
-    if (selectedEspecialidadFiltroAgenda) {
-      const espFiltroId = Number(selectedEspecialidadFiltroAgenda);
-      listaFiltrada = listaFiltrada.filter((item) => {
-        return !item.especialidadId || item.especialidadId === espFiltroId;
-      });
+  const listaPorEspecialidad = useMemo(() => {
+    if (!selectedEspecialidadFiltroAgenda) {
+      return listaTodos;
     }
+    const espFiltroId = Number(selectedEspecialidadFiltroAgenda);
+    return listaTodos.filter((item) => !item.especialidadId || item.especialidadId === espFiltroId);
+  }, [listaTodos, selectedEspecialidadFiltroAgenda]);
 
+  const conteoTabs = useMemo(() => {
+    let reservados = 0;
+    let libres = 0;
+    listaPorEspecialidad.forEach((item) => {
+      if (item.tipo === 'RESERVADO') reservados += 1;
+      else if (item.tipo === 'LIBRE') libres += 1;
+    });
+    return {
+      todos: listaPorEspecialidad.length,
+      reservados,
+      libres,
+    };
+  }, [listaPorEspecialidad]);
+
+  const listaFinal = useMemo(() => {
     // Filtrar según la pestaña de estado seleccionada
     if (tabFiltro === 1) {
-      return listaFiltrada.filter((item) => item.tipo === 'RESERVADO');
+      return listaPorEspecialidad.filter((item) => item.tipo === 'RESERVADO');
     }
     if (tabFiltro === 2) {
-      return listaFiltrada.filter((item) => item.tipo === 'LIBRE');
+      return listaPorEspecialidad.filter((item) => item.tipo === 'LIBRE');
     }
 
-    return listaFiltrada;
-  }, [listaTodos, selectedEspecialidadFiltroAgenda, tabFiltro]);
+    return listaPorEspecialidad;
+  }, [listaPorEspecialidad, tabFiltro]);
 
   useEffect(() => {
     if (activeStep !== 2 || loading || !highlightedSlot || highlightedSlot.fecha !== fecha) {
@@ -840,9 +886,9 @@ const SecretariaAgenda = () => {
                   textColor="primary"
                   variant="fullWidth"
                 >
-                  <Tab label={`Todos (${listaTodos.length})`} />
-                  <Tab label={`Reservados (${turnosReservadosActivos.length})`} />
-                  <Tab label={`Libres (${slotsLibresActivos.length})`} />
+                  <Tab label={`Todos (${conteoTabs.todos})`} />
+                  <Tab label={`Reservados (${conteoTabs.reservados})`} />
+                  <Tab label={`Libres (${conteoTabs.libres})`} />
                 </Tabs>
               </Grid>
             </Grid>

@@ -32,6 +32,7 @@ import { doctorService } from '../../api/doctorService';
 import { turnoService } from '../../api/turnoService';
 import { pacienteService } from '../../api/pacienteService';
 import { isCancel } from '../../api/axiosClient';
+import { formatLocalTimeToHHmm, isPastSlot } from '../../utils/turnoSlotUtils';
 import dayjs from 'dayjs';
 
 import GoogleCalendarButton from '../../components/GoogleCalendarButton';
@@ -207,59 +208,62 @@ const DoctorAgenda = () => {
     return Array.isArray(turnos) ? turnos.filter((t) => t && t.estado !== 'CANCELADO') : [];
   }, [turnos]);
 
+  const occupiedHours = useMemo(() => {
+    const set = new Set();
+    turnosReservadosActivos.forEach((t) => {
+      if (t?.fechaHora) {
+        set.add(dayjs(t.fechaHora).format('HH:mm'));
+      }
+    });
+    return set;
+  }, [turnosReservadosActivos]);
+
   const slotsLibresActivos = useMemo(() => {
-    return Array.isArray(slotsDisponibles) ? slotsDisponibles.filter((s) => s && s.disponible !== false) : [];
-  }, [slotsDisponibles]);
+    if (!Array.isArray(slotsDisponibles)) return [];
+    const seen = new Set();
+    const now = dayjs();
+    return slotsDisponibles.filter((s) => {
+      if (!s || s.disponible === false) return false;
+      const horaCorta = formatLocalTimeToHHmm(s.hora);
+      if (occupiedHours.has(horaCorta) || seen.has(horaCorta) || isPastSlot(fecha, horaCorta, now)) {
+        return false;
+      }
+      seen.add(horaCorta);
+      return true;
+    });
+  }, [slotsDisponibles, occupiedHours, fecha]);
 
   // Construir lista de todos los items (Reservados + Libres) ordenada por hora
   const listaTodos = useMemo(() => {
     const lista = [];
 
     // Turnos reservados
-    if (Array.isArray(turnos)) {
-      turnos.forEach((t) => {
-        if (t && t.estado !== 'CANCELADO') {
-          lista.push({
-            tipo: 'RESERVADO',
-            hora: t.fechaHora ? dayjs(t.fechaHora).format('HH:mm') : '00:00',
-            fechaHora: t.fechaHora || fecha,
-            datos: t,
-          });
-        }
+    turnosReservadosActivos.forEach((t) => {
+      lista.push({
+        tipo: 'RESERVADO',
+        hora: t.fechaHora ? dayjs(t.fechaHora).format('HH:mm') : '00:00',
+        fechaHora: t.fechaHora || fecha,
+        datos: t,
       });
-    }
+    });
 
-    // Slots libres disponibles
-    if (Array.isArray(slotsDisponibles)) {
-      slotsDisponibles.forEach((s) => {
-        if (!s || s.disponible === false) return;
-        const horaRaw = s.hora;
-        let horaStr = '00:00';
-        if (typeof horaRaw === 'string') {
-          horaStr = horaRaw;
-        } else if (Array.isArray(horaRaw)) {
-          const h = String(horaRaw[0]).padStart(2, '0');
-          const m = String(horaRaw[1]).padStart(2, '0');
-          horaStr = `${h}:${m}`;
-        } else if (horaRaw) {
-          horaStr = String(horaRaw);
-        }
-        const horaCorta = horaStr.substring(0, 5);
-        const fullIsoFechaHora = `${fecha}T${horaStr.length === 5 ? horaStr + ':00' : horaStr}`;
+    // Slots libres futuros disponibles (ya deduplicados contra turnos ocupados)
+    slotsLibresActivos.forEach((s) => {
+      const horaCorta = formatLocalTimeToHHmm(s.hora);
+      const fullIsoFechaHora = `${fecha}T${horaCorta}:00`;
 
-        lista.push({
-          tipo: 'HORARIO LIBRE',
-          hora: horaCorta,
-          fechaHora: fullIsoFechaHora,
-          datos: s,
-        });
+      lista.push({
+        tipo: 'HORARIO LIBRE',
+        hora: horaCorta,
+        fechaHora: fullIsoFechaHora,
+        datos: s,
       });
-    }
+    });
 
     // Ordenar cronológicamente
     lista.sort((a, b) => dayjs(a.fechaHora).valueOf() - dayjs(b.fechaHora).valueOf());
     return lista;
-  }, [turnos, slotsDisponibles, fecha]);
+  }, [turnosReservadosActivos, slotsLibresActivos, fecha]);
 
   // Filtrar según la pestaña activa
   const listaCombinada = useMemo(() => {
