@@ -56,6 +56,7 @@ const TurnoBusquedaCard = ({
   onCancelar,
   onVerPaciente,
   onVerEnAgenda,
+  showDoctorName = true,
 }) => {
   const fechaMoment = dayjs(turno.fechaHora);
   const esPasado = fechaMoment.isValid() && fechaMoment.isBefore(dayjs());
@@ -148,9 +149,11 @@ const TurnoBusquedaCard = ({
           </Box>
 
           <Stack flex={1} spacing={0.5}>
-            <Typography variant="body2" color="text.secondary">
-              <strong>Doctor:</strong> {turno.doctorNombre}
-            </Typography>
+            {showDoctorName && (
+              <Typography variant="body2" color="text.secondary">
+                <strong>Doctor:</strong> {turno.doctorNombre}
+              </Typography>
+            )}
             {turno.especialidadNombre && (
               <Typography variant="body2" color="text.secondary">
                 <strong>Especialidad:</strong> {turno.especialidadNombre}

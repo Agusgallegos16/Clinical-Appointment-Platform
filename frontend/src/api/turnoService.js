@@ -1,4 +1,5 @@
 import axiosClient from './axiosClient';
+import { cleanTurnoSearchParams } from '../utils/turnoBusquedaUtils';
 
 export const turnoService = {
   reservar: async (turnoData) => {
@@ -42,10 +43,17 @@ export const turnoService = {
   },
 
   buscarSecretaria: async (params, options = {}) => {
-    const cleanParams = Object.fromEntries(
-      Object.entries(params || {}).filter(([, value]) => value !== '' && value !== null && value !== undefined)
-    );
+    const cleanParams = cleanTurnoSearchParams(params);
     const response = await axiosClient.get('/turnos/secretaria/buscar', {
+      ...options,
+      params: cleanParams,
+    });
+    return response.data;
+  },
+
+  buscarDoctor: async (params, options = {}) => {
+    const cleanParams = cleanTurnoSearchParams(params);
+    const response = await axiosClient.get('/turnos/doctor/buscar', {
       ...options,
       params: cleanParams,
     });
