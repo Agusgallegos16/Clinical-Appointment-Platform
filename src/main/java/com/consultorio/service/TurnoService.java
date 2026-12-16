@@ -653,6 +653,38 @@ public class TurnoService {
             LocalDate fechaHasta,
             int page,
             int size) {
+        return buscarTurnosConFiltros(query, alcance, estado, fechaDesde, fechaHasta, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TurnoBusquedaSecretariaDTO> buscarTurnosDoctor(
+            String query,
+            AlcanceBusquedaTurno alcance,
+            EstadoTurno estado,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            int page,
+            int size) {
+        String emailAutenticado = securityUtils.obtenerEmailUsuarioAutenticado();
+        if (emailAutenticado == null || emailAutenticado.isBlank()) {
+            throw new AccessDeniedException("Debe incluir un Token JWT válido en el encabezado Authorization para realizar esta acción.");
+        }
+        Doctor doctor = doctorService.obtenerPorUsuarioEmail(emailAutenticado);
+        if (doctor == null || doctor.getId() == null) {
+            throw new AccessDeniedException("No se pudo identificar al profesional autenticado.");
+        }
+        return buscarTurnosConFiltros(query, alcance, estado, fechaDesde, fechaHasta, doctor.getId(), page, size);
+    }
+
+    private Page<TurnoBusquedaSecretariaDTO> buscarTurnosConFiltros(
+            String query,
+            AlcanceBusquedaTurno alcance,
+            EstadoTurno estado,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            UUID doctorIdFiltro,
+            int page,
+            int size) {
 
         if (query == null) {
             throw new IllegalArgumentException("Debe ingresar al menos 2 caracteres para buscar por nombre, apellido o DNI.");
@@ -719,6 +751,10 @@ public class TurnoService {
         Specification<Turno> spec = (root, cq, cb) -> {
             Join<Turno, Paciente> paciente = root.join("paciente", JoinType.INNER);
             List<Predicate> predicates = new ArrayList<>();
+
+            if (doctorIdFiltro != null) {
+                predicates.add(cb.equal(root.get("doctor").get("id"), doctorIdFiltro));
+            }
 
             if (esBusquedaPorDni) {
                 Path<Long> dniPath = paciente.get("dni");
