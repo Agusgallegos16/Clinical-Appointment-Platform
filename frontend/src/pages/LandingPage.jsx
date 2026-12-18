@@ -491,7 +491,7 @@ const LandingPage = () => {
               Cargando nómina de médicos de la institución...
             </div>
           ) : filteredDoctors.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', background: '#ffffff', borderRadius: '16px', border: '1px solid var(--lp-border)' }}>
+            <div style={{ textAlign: 'center', padding: '40px', background: '#ffffff', borderRadius: 'var(--lp-radius-md)', border: '1px solid var(--lp-border)' }}>
               <p style={{ color: 'var(--lp-text-secondary)', fontSize: '1rem', margin: 0 }}>
                 No se encontraron profesionales que coincidan con la búsqueda.
               </p>
