@@ -1,13 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Paper,
   Snackbar,
   Tooltip,
-  Typography,
 } from '@mui/material';
 import {
   AddCircleOutline as AddCircleOutlineIcon,
@@ -17,6 +15,7 @@ import dayjs from 'dayjs';
 import { turnoService } from '../../api/turnoService';
 import { useDoctorCalendarRange } from '../../hooks/useDoctorCalendarRange';
 import DoctorAgendaCalendar from '../agenda/DoctorAgendaCalendar';
+import DoctorProfileHeader from './DoctorProfileHeader';
 import TurnoDetailDrawer from '../../pages/doctor/agenda/TurnoDetailDrawer';
 import ModalAgendarSecretaria from './ModalAgendarSecretaria';
 import ModalAgregarSlotSecretaria from './ModalAgregarSlotSecretaria';
@@ -217,30 +216,11 @@ const SecretariaDoctorCalendarView = ({ doctor, initialDate, onBack }) => {
           gap: 2,
         }}
       >
-        <Box display="flex" alignItems="center" gap={2} minWidth={0}>
-          <Avatar
-            src={doctor.fotoUrl}
-            alt={`${doctor.nombre} ${doctor.apellido}`}
-            sx={{
-              width: 48,
-              height: 48,
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-              fontWeight: 700,
-              fontSize: '1.2rem',
-            }}
-          >
-            {doctor.nombre?.charAt(0).toUpperCase()}
-          </Avatar>
-          <Box minWidth={0}>
-            <Typography variant="h6" fontWeight={700} color="primary" noWrap>
-              Agenda de Dr. {doctor.nombre} {doctor.apellido}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" noWrap>
-              {doctor.especialidades?.map((e) => e.nombre).join(', ') || 'Medicina General'}
-            </Typography>
-          </Box>
-        </Box>
+        <DoctorProfileHeader
+          doctor={doctor}
+          avatarSize={48}
+          titlePrefix="Agenda de Dr."
+        />
 
         <Button
           variant="text"

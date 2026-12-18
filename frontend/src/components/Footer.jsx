@@ -24,6 +24,8 @@ const Footer = () => {
     <Box
       component="footer"
       sx={{
+        width: '100%',
+        flexShrink: 0,
         py: 2.5,
         px: 2,
         mt: 'auto',

@@ -38,6 +38,7 @@ import { resolveAgendaDateFromState } from '../../utils/turnoBusquedaUtils';
 import dayjs from 'dayjs';
 
 import GoogleCalendarButton from '../../components/GoogleCalendarButton';
+import AgendaDatePickerBar from '../../components/agenda/AgendaDatePickerBar';
 
 const DoctorAgenda = () => {
   const location = useLocation();
@@ -300,25 +301,13 @@ const DoctorAgenda = () => {
         <GoogleCalendarButton />
       </Box>
 
-      <Paper sx={{ p: 2.5, mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} sm={6} md={4}>
-            <TextField
-              fullWidth
-              label="Fecha de la Agenda"
-              type="date"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={8}>
-            <Typography variant="body2" color="text.secondary">
-              Mostrando agenda para el <strong>{dayjs(fecha).format('DD/MM/YYYY')}</strong>: {turnosReservadosActivos.length} reservados, {slotsLibresActivos.length} libres.
-            </Typography>
-          </Grid>
-        </Grid>
-      </Paper>
+      <AgendaDatePickerBar
+        fecha={fecha}
+        onChangeFecha={setFecha}
+        reservadosCount={turnosReservadosActivos.length}
+        libresCount={slotsLibresActivos.length}
+        sx={{ borderRadius: 2 }}
+      />
 
       {/* Pestañas de Filtrado */}
       <Paper sx={{ mb: 3, p: 0.5, borderRadius: 2 }}>
