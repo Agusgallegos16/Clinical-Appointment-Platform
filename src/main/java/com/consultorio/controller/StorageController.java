@@ -1,6 +1,7 @@
 package com.consultorio.controller;
 
 import com.consultorio.service.SupabaseStorageService;
+import com.consultorio.service.SupabaseStorageService.StorageGalleryItem;
 import com.consultorio.service.SupabaseStorageService.StorageUploadResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/storage")
@@ -32,6 +35,12 @@ public class StorageController {
             @RequestParam(value = "doctorId", required = false) String doctorId) {
         StorageUploadResult result = storageService.uploadDoctorAvatar(file, doctorId);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
+    }
+
+    @GetMapping("/institucion")
+    @Operation(summary = "Listar imágenes públicas de la galería institucional (Público)")
+    public ResponseEntity<List<StorageGalleryItem>> listarImagenesInstitucion() {
+        return ResponseEntity.ok(storageService.listInstitucionImages());
     }
 
     @PostMapping(value = "/institucion", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -16,11 +16,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.nio.charset.StandardCharsets;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -170,6 +172,42 @@ class StorageProxySecurityTest {
         mockMvc.perform(delete("/api/storage/institucion/galeria_123.webp")
                         .with(user("admin@test.com").roles("ADMIN")))
                 .andExpect(status().isNoContent());
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("Public GET /api/storage/institucion lists gallery images via service_role and filters dotfiles/folders")
+    void publicInstitucionGalleryListingUsesServiceRoleAndFiltersNonFiles() throws Exception {
+        MockRestServiceServer mockServer = MockRestServiceServer.bindTo(storageService.getRestTemplate()).build();
+
+        String supabaseListResponse = """
+                [
+                  {"name": "galeria_1.webp", "id": "obj-1", "metadata": {"mimetype": "image/webp"}},
+                  {"name": "foto consultorio.jpg", "id": "obj-2", "metadata": {"mimetype": "image/jpeg"}},
+                  {"name": ".emptyFolderPlaceholder", "id": "obj-3", "metadata": {"mimetype": "application/octet-stream"}},
+                  {"name": "subcarpeta", "id": null, "metadata": null}
+                ]
+                """;
+
+        mockServer.expect(requestTo("https://test-project.supabase.co/storage/v1/object/list/fotos-institucion"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-service-role-key"))
+                .andExpect(header("apikey", "test-service-role-key"))
+                .andExpect(header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.prefix").value(""))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.limit").value(100))
+                .andRespond(withSuccess(supabaseListResponse, MediaType.APPLICATION_JSON));
+
+        mockMvc.perform(get("/api/storage/institucion"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].name").value("galeria_1.webp"))
+                .andExpect(jsonPath("$[0].path").value("galeria_1.webp"))
+                .andExpect(jsonPath("$[0].url").value("https://test-project.supabase.co/storage/v1/object/public/fotos-institucion/galeria_1.webp"))
+                .andExpect(jsonPath("$[1].name").value("foto consultorio.jpg"))
+                .andExpect(jsonPath("$[1].path").value("foto consultorio.jpg"))
+                .andExpect(jsonPath("$[1].url").value("https://test-project.supabase.co/storage/v1/object/public/fotos-institucion/foto%20consultorio.jpg"));
 
         mockServer.verify();
     }
