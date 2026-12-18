@@ -2,6 +2,8 @@ package com.consultorio.service;
 
 import com.consultorio.security.SecurityUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ public class SupabaseStorageService {
 
     private static final Pattern SAFE_FILENAME_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]+$");
     private static final Pattern SAFE_ID_CHARS_PATTERN = Pattern.compile("[^a-zA-Z0-9_-]");
+    private static final ObjectMapper ERROR_JSON_MAPPER = new ObjectMapper();
 
     private final SecurityUtils securityUtils;
     private final RestTemplate restTemplate;
@@ -118,7 +121,12 @@ public class SupabaseStorageService {
             );
             entries = response.getBody();
         } catch (RestClientResponseException ex) {
-            log.warn("Supabase Storage list failed with status {}", ex.getStatusCode().value());
+            log.warn(
+                    "Supabase Storage list failed with status {} (bucket={}, detail={})",
+                    ex.getStatusCode().value(),
+                    institucionBucket,
+                    summarizeSupabaseError(ex)
+            );
             throw new IllegalStateException("Could not list images from storage provider.");
         }
 
@@ -170,7 +178,12 @@ public class SupabaseStorageService {
         try {
             restTemplate.exchange(deleteUrl, HttpMethod.DELETE, entity, String.class);
         } catch (RestClientResponseException ex) {
-            log.warn("Supabase Storage delete failed with status {}", ex.getStatusCode().value());
+            log.warn(
+                    "Supabase Storage delete failed with status {} (bucket={}, detail={})",
+                    ex.getStatusCode().value(),
+                    institucionBucket,
+                    summarizeSupabaseError(ex)
+            );
             throw new IllegalStateException("Could not delete image from storage provider.");
         }
     }
@@ -191,7 +204,12 @@ public class SupabaseStorageService {
                 throw new IllegalStateException("Storage provider rejected the upload.");
             }
         } catch (RestClientResponseException ex) {
-            log.warn("Supabase Storage upload failed with status {}", ex.getStatusCode().value());
+            log.warn(
+                    "Supabase Storage upload failed with status {} (bucket={}, detail={})",
+                    ex.getStatusCode().value(),
+                    bucket,
+                    summarizeSupabaseError(ex)
+            );
             throw new IllegalStateException("Could not upload image to storage provider.");
         }
 
@@ -307,16 +325,29 @@ public class SupabaseStorageService {
         }
     }
 
-    private static boolean isOpaqueSupabaseApiKey(String key) {
-        return key.startsWith("sb_secret_") || key.startsWith("sb_publishable_");
+    private String summarizeSupabaseError(RestClientResponseException ex) {
+        String body = ex.getResponseBodyAsString();
+        if (body == null || body.isBlank()) {
+            return "empty-body";
+        }
+        try {
+            JsonNode root = ERROR_JSON_MAPPER.readTree(body);
+            String statusCode = root.path("statusCode").asText("");
+            String error = root.path("error").asText("");
+            String message = root.path("message").asText("");
+            String summary = String.format("statusCode=%s, error=%s, message=%s", statusCode, error, message)
+                    .replaceAll("[\\r\\n]+", " ")
+                    .trim();
+            return summary.length() > 200 ? summary.substring(0, 200) : summary;
+        } catch (Exception parseEx) {
+            return "non-json-body";
+        }
     }
 
     private HttpHeaders buildAuthHeaders(String key) {
         HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(key);
         headers.set("apikey", key);
-        if (!isOpaqueSupabaseApiKey(key)) {
-            headers.setBearerAuth(key);
-        }
         return headers;
     }
 
