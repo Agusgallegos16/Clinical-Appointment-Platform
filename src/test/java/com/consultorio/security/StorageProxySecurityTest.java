@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -210,5 +211,33 @@ class StorageProxySecurityTest {
                 .andExpect(jsonPath("$[1].url").value("https://test-project.supabase.co/storage/v1/object/public/fotos-institucion/foto%20consultorio.jpg"));
 
         mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("New-format sb_secret_ keys are sent only in apikey header and never in Authorization Bearer")
+    void opaqueSupabaseSecretKeyOmitsBearerHeader() throws Exception {
+        String originalKey = (String) ReflectionTestUtils.getField(storageService, "serviceRoleKey");
+        ReflectionTestUtils.setField(storageService, "serviceRoleKey", "sb_secret_example_opaque_key");
+        try {
+            MockRestServiceServer mockServer = MockRestServiceServer.bindTo(storageService.getRestTemplate()).build();
+
+            mockServer.expect(requestTo("https://test-project.supabase.co/storage/v1/object/list/fotos-institucion"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("apikey", "sb_secret_example_opaque_key"))
+                    .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                    .andRespond(withSuccess(
+                            "[{\"name\":\"clinic.webp\",\"id\":\"obj-1\",\"metadata\":{\"mimetype\":\"image/webp\"}}]",
+                            MediaType.APPLICATION_JSON
+                    ));
+
+            mockMvc.perform(get("/api/storage/institucion"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].name").value("clinic.webp"));
+
+            mockServer.verify();
+        } finally {
+            ReflectionTestUtils.setField(storageService, "serviceRoleKey", originalKey);
+        }
     }
 }

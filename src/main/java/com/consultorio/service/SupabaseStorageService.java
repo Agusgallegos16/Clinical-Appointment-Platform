@@ -307,10 +307,16 @@ public class SupabaseStorageService {
         }
     }
 
+    private static boolean isOpaqueSupabaseApiKey(String key) {
+        return key.startsWith("sb_secret_") || key.startsWith("sb_publishable_");
+    }
+
     private HttpHeaders buildAuthHeaders(String key) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(key);
         headers.set("apikey", key);
+        if (!isOpaqueSupabaseApiKey(key)) {
+            headers.setBearerAuth(key);
+        }
         return headers;
     }
 
