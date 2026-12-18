@@ -52,7 +52,7 @@ public class AuthService {
         Optional<Usuario> usuarioOpt = usuarioService.obtenerPorEmail(loginDTO.getEmail());
         if (usuarioOpt.isEmpty()) {
             recordAudit("AUTH_LOGIN_FAILURE", "FAILURE", null, null, "USUARIO", null, "Failed login: unknown account");
-            throw new IllegalArgumentException("Credenciales inválidas.");
+            throw new IllegalArgumentException("Credenciales inválidas. Email o contraseña incorrectos.");
         }
         Usuario usuario = usuarioOpt.get();
 

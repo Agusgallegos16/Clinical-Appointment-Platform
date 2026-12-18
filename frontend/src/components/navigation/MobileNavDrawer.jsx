@@ -92,8 +92,8 @@ const MobileNavDrawer = ({
                     borderRadius: 2,
                     '&.Mui-selected': {
                       backgroundColor: theme.palette.primary.main,
-                      color: '#ffffff',
-                      '& .MuiListItemIcon-root': { color: '#ffffff' },
+                      color: theme.palette.primary.contrastText,
+                      '& .MuiListItemIcon-root': { color: theme.palette.primary.contrastText },
                       '&:hover': {
                         backgroundColor: theme.palette.primary.dark,
                       },
@@ -101,7 +101,10 @@ const MobileNavDrawer = ({
                   }}
                 >
                   <ListItemIcon
-                    sx={{ minWidth: 40, color: isSelected ? '#ffffff' : 'text.secondary' }}
+                    sx={{
+                      minWidth: 40,
+                      color: isSelected ? theme.palette.primary.contrastText : 'text.secondary',
+                    }}
                   >
                     <Icon />
                   </ListItemIcon>

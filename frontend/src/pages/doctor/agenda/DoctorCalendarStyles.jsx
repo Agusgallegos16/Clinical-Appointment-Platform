@@ -1,15 +1,17 @@
 import { Box } from '@mui/material';
 import { styled, alpha } from '@mui/material/styles';
+import { getThemeSurfaces } from '../../../theme/paletteTokens';
 
 const DoctorCalendarStyles = styled(Box)(({ theme }) => {
   const isDark = theme.palette.mode === 'dark';
-  const borderColor = isDark ? '#334155' : '#e2e8f0';
-  const subtleBorder = isDark ? 'rgba(51, 65, 85, 0.55)' : 'rgba(226, 232, 240, 0.7)';
+  const { calendar } = getThemeSurfaces(theme);
+  const borderColor = calendar.border;
+  const subtleBorder = calendar.subtleBorder;
   const surfaceBg = theme.palette.background.paper;
-  const headerBg = isDark ? '#0f172a' : '#f8fafc';
+  const headerBg = calendar.headerBg;
   const todayBg = alpha(theme.palette.primary.main, isDark ? 0.14 : 0.06);
-  const pastDayBg = isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(148, 163, 184, 0.14)';
-  const pastHeaderBg = isDark ? 'rgba(15, 23, 42, 0.85)' : '#eef2f6';
+  const pastDayBg = calendar.pastDayBg;
+  const pastHeaderBg = calendar.pastHeaderBg;
 
   return {
     '--fc-border-color': borderColor,
@@ -20,7 +22,7 @@ const DoctorCalendarStyles = styled(Box)(({ theme }) => {
     '--fc-now-indicator-color': theme.palette.error.main,
     '--fc-event-border-color': 'transparent',
     '--fc-more-link-bg-color': alpha(theme.palette.primary.main, isDark ? 0.25 : 0.12),
-    '--fc-more-link-text-color': isDark ? '#e0f2fe' : theme.palette.primary.dark,
+    '--fc-more-link-text-color': calendar.moreLinkText,
 
     '& .fc': {
       fontFamily: theme.typography.fontFamily,

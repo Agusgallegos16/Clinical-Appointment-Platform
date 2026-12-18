@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Typography,
-  Card,
-  CardContent,
   Button,
   Alert,
   Stack,
@@ -19,6 +15,8 @@ import { useAuth } from '../../context/AuthContext';
 import { turnoService } from '../../api/turnoService';
 import { pacienteService } from '../../api/pacienteService';
 import { isCancel } from '../../api/axiosClient';
+import DashboardShell from '../../components/common/DashboardShell';
+import DashboardHighlightCard from '../../components/common/DashboardHighlightCard';
 import DashboardActionButton from '../../components/common/DashboardActionButton';
 import dayjs from 'dayjs';
 
@@ -99,83 +97,54 @@ const PacienteDashboard = () => {
     : user?.email?.split('@')[0] || '';
 
   return (
-    <Box
-      sx={{
-        minHeight: '75vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: '100%',
-        py: 3,
-      }}
-    >
-      <Box maxWidth="520px" width="100%" textAlign="center">
-        {/* Header de Saludo */}
-        <Box mb={4}>
-          <Typography variant="h4" fontWeight={700} color="primary" gutterBottom>
-            ¡Hola, {nombreMostrar}!
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            ¿Qué te gustaría hacer hoy?
-          </Typography>
-        </Box>
+    <DashboardShell title={`¡Hola, ${nombreMostrar}!`}>
+      {error && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3 }}
+          action={
+            <Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => cargarDatos()}>
+              Reintentar
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
 
-        {error && (
-          <Alert
-            severity="error"
-            sx={{ mb: 3 }}
-            action={
-              <Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => cargarDatos()}>
-                Reintentar
-              </Button>
-            }
-          >
-            {error}
-          </Alert>
-        )}
+      {/* Próximo Turno Agendado (si existe) */}
+      {proximoTurno && (
+        <DashboardHighlightCard
+          eyebrow="📌 PRÓXIMO TURNO AGENDADO"
+          title={`${proximoTurno.especialidadNombre} — Dr/a. ${proximoTurno.doctorNombre}`}
+          subtitle={`${dayjs(proximoTurno.fechaHora).format('DD/MM/YYYY')} a las ${dayjs(proximoTurno.fechaHora).format('HH:mm')} hs`}
+          sx={{ mb: 3.5 }}
+        />
+      )}
 
-        {/* Próximo Turno Agendado (si existe) */}
-        {proximoTurno && (
-          <Card sx={{ mb: 3.5, bgcolor: 'primary.light', borderColor: 'primary.main', borderRadius: '12px' }}>
-            <CardContent>
-              <Typography variant="subtitle2" color="primary.dark" fontWeight={700}>
-                📌 PRÓXIMO TURNO AGENDADO
-              </Typography>
-              <Typography variant="h6" color="primary.dark" fontWeight={700} mt={1}>
-                {proximoTurno.especialidadNombre} — Dr/a. {proximoTurno.doctorNombre}
-              </Typography>
-              <Typography variant="body1" fontWeight={600} color="primary.dark" mt={0.5}>
-                {dayjs(proximoTurno.fechaHora).format('DD/MM/YYYY')} a las {dayjs(proximoTurno.fechaHora).format('HH:mm')} hs
-              </Typography>
-            </CardContent>
-          </Card>
-        )}
+      <Stack spacing={1.5}>
+        <DashboardActionButton
+          icon={<EventNoteIcon />}
+          title="Reservar Nuevo Turno"
+          subtitle="Elegí especialidad, médico y fecha para agendar tu cita"
+          onClick={() => navigate('/paciente/reservar')}
+        />
 
-        <Stack spacing={1.5}>
-          <DashboardActionButton
-            icon={<EventNoteIcon />}
-            title="Reservar Nuevo Turno"
-            subtitle="Elegí especialidad, médico y fecha para agendar tu cita"
-            onClick={() => navigate('/paciente/reservar')}
-          />
+        <DashboardActionButton
+          icon={<CalendarIcon />}
+          title="Ver Mis Turnos"
+          subtitle="Consultá tus turnos activos e historial de atenciones"
+          onClick={() => navigate('/paciente/turnos')}
+        />
 
-          <DashboardActionButton
-            icon={<CalendarIcon />}
-            title="Ver Mis Turnos"
-            subtitle="Consultá tus turnos activos e historial de atenciones"
-            onClick={() => navigate('/paciente/turnos')}
-          />
-
-          <DashboardActionButton
-            icon={<ChildCareIcon />}
-            title="Gestionar Menores a Cargo"
-            subtitle="Registrá o administrá las citas de tus hijos a cargo"
-            onClick={() => navigate('/paciente/menores')}
-          />
-        </Stack>
-      </Box>
-    </Box>
+        <DashboardActionButton
+          icon={<ChildCareIcon />}
+          title="Gestionar Menores a Cargo"
+          subtitle="Registrá o administrá las citas de tus hijos a cargo"
+          onClick={() => navigate('/paciente/menores')}
+        />
+      </Stack>
+    </DashboardShell>
   );
 };
 

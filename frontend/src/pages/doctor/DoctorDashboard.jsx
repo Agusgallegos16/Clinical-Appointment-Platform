@@ -1,17 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Typography,
-  Card,
-  CardContent,
   Button,
   Stack,
   CircularProgress,
   Alert,
-  Switch,
-  Chip,
-  Paper,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -34,7 +27,10 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { doctorService } from '../../api/doctorService';
 import { isCancel } from '../../api/axiosClient';
+import DashboardShell from '../../components/common/DashboardShell';
+import DashboardHighlightCard from '../../components/common/DashboardHighlightCard';
 import DashboardActionButton from '../../components/common/DashboardActionButton';
+import DashboardToggleCard from '../../components/common/DashboardToggleCard';
 import dayjs from 'dayjs';
 
 const DoctorDashboard = () => {
@@ -227,27 +223,8 @@ const DoctorDashboard = () => {
     : user?.email?.split('@')[0] || '';
 
   return (
-    <Box
-      sx={{
-        minHeight: '75vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: '100%',
-        py: 3,
-      }}
-    >
-      <Box maxWidth="520px" width="100%" textAlign="center">
-        <Box mb={4}>
-          <Typography variant="h4" fontWeight={700} color="primary" gutterBottom>
-            ¡Hola, Dr/a. {nombreDoctor}!
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            ¿Qué te gustaría hacer hoy?
-          </Typography>
-        </Box>
-
+    <>
+      <DashboardShell title={`¡Hola, Dr/a. ${nombreDoctor}!`}>
         {error && (
           <Alert
             severity="error"
@@ -264,16 +241,11 @@ const DoctorDashboard = () => {
         {success && <Alert severity="success" sx={{ mb: 3 }}>{success}</Alert>}
 
         {/* Resumen Diario */}
-        <Card sx={{ mb: 3, bgcolor: 'primary.light', borderColor: 'primary.main', borderRadius: '12px' }}>
-          <CardContent sx={{ py: 2 }}>
-            <Typography variant="subtitle2" color="primary.dark" fontWeight={700}>
-              📊 FECHA: {dayjs().format('DD/MM/YYYY')}
-            </Typography>
-            <Typography variant="h6" fontWeight={700} color="primary.dark" mt={0.5}>
-              {loading ? <CircularProgress size={20} /> : `${turnosHoy.length} Pacientes Agendados para Hoy`}
-            </Typography>
-          </CardContent>
-        </Card>
+        <DashboardHighlightCard
+          eyebrow={`📊 FECHA: ${dayjs().format('DD/MM/YYYY')}`}
+          title={loading ? <CircularProgress size={20} /> : `${turnosHoy.length} Pacientes Agendados para Hoy`}
+          contentSx={{ py: 2 }}
+        />
 
         {/* 1. Botones Principales de Navegación */}
         <Stack spacing={1.5}>
@@ -308,200 +280,53 @@ const DoctorDashboard = () => {
 
         {/* 2. Lista de Controles de Visibilidad y Advertencias */}
         <Stack spacing={2} sx={{ mt: 3.5 }}>
-          {/* OPCIÓN 1: Switch de Visibilidad Pública */}
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2.5,
-              px: 3,
-              borderRadius: '12px',
-              border: '2px solid #0284c7',
-              bgcolor: '#e0f2fe',
-              boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
-              transition: '0.2s',
-            }}
-          >
-            <Box display="flex" justifyContent="space-between" alignItems="center" gap={2}>
-              <Box textAlign="left">
-                <Box display="flex" alignItems="center" gap={1} mb={0.5}>
-                  {disponibleParaTurnos ? (
-                    <VisibilityIcon sx={{ color: '#0284c7', fontSize: 24 }} />
-                  ) : (
-                    <VisibilityOffIcon sx={{ color: '#d97706', fontSize: 24 }} />
-                  )}
-                  <Typography variant="subtitle1" fontWeight={700} color="#0369a1">
-                    Visibilidad para Pacientes
-                  </Typography>
-                </Box>
-                <Chip
-                  label={disponibleParaTurnos ? '🟢 PERFIL VISIBLE' : '🟡 PERFIL OCULTO'}
-                  size="small"
-                  sx={{
-                    fontWeight: 700,
-                    mb: 0.5,
-                    fontSize: '0.72rem',
-                    bgcolor: disponibleParaTurnos ? '#0284c7' : '#fef08a',
-                    color: disponibleParaTurnos ? '#ffffff' : '#854d0e',
-                  }}
-                />
-                <Typography variant="caption" sx={{ color: '#0369a1', opacity: 0.9, display: 'block' }}>
-                  {disponibleParaTurnos
-                    ? 'Tus turnos se muestran a los pacientes para reserva.'
-                    : 'Ningún paciente podrá verte ni agendar.'}
-                </Typography>
-              </Box>
+          <DashboardToggleCard
+            icon={disponibleParaTurnos ? <VisibilityIcon /> : <VisibilityOffIcon />}
+            iconTone={disponibleParaTurnos ? 'primary' : 'warning'}
+            title="Visibilidad para Pacientes"
+            chipLabel={disponibleParaTurnos ? '🟢 PERFIL VISIBLE' : '🟡 PERFIL OCULTO'}
+            chipTone={disponibleParaTurnos ? 'active' : 'warning'}
+            description={
+              disponibleParaTurnos
+                ? 'Tus turnos se muestran a los pacientes para reserva.'
+                : 'Ningún paciente podrá verte ni agendar.'
+            }
+            checked={disponibleParaTurnos}
+            loading={toggling}
+            onToggle={handleToggleDisponibilidad}
+          />
 
-              <Box display="flex" alignItems="center">
-                {toggling ? (
-                  <CircularProgress size={24} color="primary" />
-                ) : (
-                  <Switch
-                    checked={disponibleParaTurnos}
-                    onChange={handleToggleDisponibilidad}
-                    color="primary"
-                  />
-                )}
-              </Box>
-            </Box>
-          </Paper>
+          <DashboardToggleCard
+            icon={<WarningIcon />}
+            iconTone={tieneBloqueante ? 'warning' : 'primary'}
+            title="Advertencia Bloqueante"
+            chipLabel={tieneBloqueante ? '⚠️ BLOQUEO ACTIVO' : '⚪ DESACTIVADA'}
+            chipTone={tieneBloqueante ? 'warning' : 'neutral'}
+            description="Muestra la advertencia y no permite avanzar al paciente con la reserva."
+            checked={tieneBloqueante}
+            loading={savingBloqueante}
+            onToggle={handleToggleBloqueante}
+            actionLabel={mensajeBloqueante ? 'Editar Mensaje Bloqueante' : 'Redactar Mensaje Bloqueante'}
+            actionIcon={<EditIcon />}
+            onActionClick={() => handleOpenEditModal('BLOQUEANTE')}
+          />
 
-          {/* OPCIÓN 2: Advertencia Bloqueante (No Permite Reserva Web) */}
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2.5,
-              px: 3,
-              borderRadius: '12px',
-              border: '2px solid #0284c7',
-              bgcolor: '#e0f2fe',
-              boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
-              transition: '0.2s',
-            }}
-          >
-            <Box display="flex" justifyContent="space-between" alignItems="center" gap={2}>
-              <Box textAlign="left">
-                <Box display="flex" alignItems="center" gap={1} mb={0.5}>
-                  <WarningIcon sx={{ color: tieneBloqueante ? '#d97706' : '#0284c7', fontSize: 24 }} />
-                  <Typography variant="subtitle1" fontWeight={700} color="#0369a1">
-                    Advertencia Bloqueante
-                  </Typography>
-                </Box>
-                <Chip
-                  label={tieneBloqueante ? '⚠️ BLOQUEO ACTIVO' : '⚪ DESACTIVADA'}
-                  size="small"
-                  sx={{
-                    fontWeight: 700,
-                    mb: 0.5,
-                    fontSize: '0.72rem',
-                    bgcolor: tieneBloqueante ? '#fef08a' : 'rgba(2, 132, 199, 0.15)',
-                    color: tieneBloqueante ? '#854d0e' : '#0369a1',
-                  }}
-                />
-                <Typography variant="caption" sx={{ color: '#0369a1', opacity: 0.9, display: 'block' }}>
-                  Muestra la advertencia y no permite avanzar al paciente con la reserva.
-                </Typography>
-                <Button
-                  size="small"
-                  onClick={() => handleOpenEditModal('BLOQUEANTE')}
-                  startIcon={<EditIcon />}
-                  sx={{
-                    mt: 1,
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    borderColor: '#0284c7',
-                    color: '#0284c7',
-                    bgcolor: '#ffffff',
-                    '&:hover': { bgcolor: '#f0f9ff' },
-                  }}
-                  variant="outlined"
-                >
-                  {mensajeBloqueante ? 'Editar Mensaje Bloqueante' : 'Redactar Mensaje Bloqueante'}
-                </Button>
-              </Box>
-
-              <Box display="flex" alignItems="center">
-                {savingBloqueante ? (
-                  <CircularProgress size={24} color="primary" />
-                ) : (
-                  <Switch
-                    checked={tieneBloqueante}
-                    onChange={handleToggleBloqueante}
-                    color="primary"
-                  />
-                )}
-              </Box>
-            </Box>
-          </Paper>
-
-          {/* OPCIÓN 3: Advertencia Informativa (Permite Continuar Reserva Web) */}
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2.5,
-              px: 3,
-              borderRadius: '12px',
-              border: '2px solid #0284c7',
-              bgcolor: '#e0f2fe',
-              boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
-              transition: '0.2s',
-            }}
-          >
-            <Box display="flex" justifyContent="space-between" alignItems="center" gap={2}>
-              <Box textAlign="left">
-                <Box display="flex" alignItems="center" gap={1} mb={0.5}>
-                  <InfoIcon sx={{ color: '#0284c7', fontSize: 24 }} />
-                  <Typography variant="subtitle1" fontWeight={700} color="#0369a1">
-                    Advertencia Informativa
-                  </Typography>
-                </Box>
-                <Chip
-                  label={tieneInformativa ? 'ℹ️ AVISO INFORMATIVO ACTIVO' : '⚪ SIN AVISO'}
-                  size="small"
-                  sx={{
-                    fontWeight: 700,
-                    mb: 0.5,
-                    fontSize: '0.72rem',
-                    bgcolor: tieneInformativa ? '#0284c7' : 'rgba(2, 132, 199, 0.15)',
-                    color: tieneInformativa ? '#ffffff' : '#0369a1',
-                  }}
-                />
-                <Typography variant="caption" sx={{ color: '#0369a1', opacity: 0.9, display: 'block' }}>
-                  Muestra el cartel informativo y permite continuar con la reserva.
-                </Typography>
-                <Button
-                  size="small"
-                  onClick={() => handleOpenEditModal('INFORMATIVA')}
-                  startIcon={<EditIcon />}
-                  sx={{
-                    mt: 1,
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    borderColor: '#0284c7',
-                    color: '#0284c7',
-                    bgcolor: '#ffffff',
-                    '&:hover': { bgcolor: '#f0f9ff' },
-                  }}
-                  variant="outlined"
-                >
-                  {mensajeInformativo ? 'Editar Mensaje Informativo' : 'Redactar Mensaje Informativo'}
-                </Button>
-              </Box>
-
-              <Box display="flex" alignItems="center">
-                {savingInformativa ? (
-                  <CircularProgress size={24} color="primary" />
-                ) : (
-                  <Switch
-                    checked={tieneInformativa}
-                    onChange={handleToggleInformativa}
-                    color="primary"
-                  />
-                )}
-              </Box>
-            </Box>
-          </Paper>
+          <DashboardToggleCard
+            icon={<InfoIcon />}
+            iconTone="primary"
+            title="Advertencia Informativa"
+            chipLabel={tieneInformativa ? 'ℹ️ AVISO INFORMATIVO ACTIVO' : '⚪ SIN AVISO'}
+            chipTone={tieneInformativa ? 'active' : 'neutral'}
+            description="Muestra el cartel informativo y permite continuar con la reserva."
+            checked={tieneInformativa}
+            loading={savingInformativa}
+            onToggle={handleToggleInformativa}
+            actionLabel={mensajeInformativo ? 'Editar Mensaje Informativo' : 'Redactar Mensaje Informativo'}
+            actionIcon={<EditIcon />}
+            onActionClick={() => handleOpenEditModal('INFORMATIVA')}
+          />
         </Stack>
-      </Box>
+      </DashboardShell>
 
       {/* Modal Redactar / Editar Mensaje (Bloqueante o Informativo) */}
       <Dialog open={!!openModalType} onClose={() => setOpenModalType(null)} maxWidth="sm" fullWidth>
@@ -551,7 +376,7 @@ const DoctorDashboard = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 
