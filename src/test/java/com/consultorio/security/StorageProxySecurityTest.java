@@ -10,7 +10,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +20,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -214,30 +214,22 @@ class StorageProxySecurityTest {
     }
 
     @Test
-    @DisplayName("New-format sb_secret_ keys are sent only in apikey header and never in Authorization Bearer")
-    void opaqueSupabaseSecretKeyOmitsBearerHeader() throws Exception {
-        String originalKey = (String) ReflectionTestUtils.getField(storageService, "serviceRoleKey");
-        ReflectionTestUtils.setField(storageService, "serviceRoleKey", "sb_secret_example_opaque_key");
-        try {
-            MockRestServiceServer mockServer = MockRestServiceServer.bindTo(storageService.getRestTemplate()).build();
+    @DisplayName("Upstream Supabase 400 returns generic 409 without leaking raw provider error body")
+    void upstreamSupabase400ReturnsGenericSanitized409() throws Exception {
+        MockRestServiceServer mockServer = MockRestServiceServer.bindTo(storageService.getRestTemplate()).build();
 
-            mockServer.expect(requestTo("https://test-project.supabase.co/storage/v1/object/list/fotos-institucion"))
-                    .andExpect(method(HttpMethod.POST))
-                    .andExpect(header("apikey", "sb_secret_example_opaque_key"))
-                    .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
-                    .andRespond(withSuccess(
-                            "[{\"name\":\"clinic.webp\",\"id\":\"obj-1\",\"metadata\":{\"mimetype\":\"image/webp\"}}]",
-                            MediaType.APPLICATION_JSON
-                    ));
+        mockServer.expect(requestTo("https://test-project.supabase.co/storage/v1/object/list/fotos-institucion"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("apikey", "test-service-role-key"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-service-role-key"))
+                .andRespond(withBadRequest()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"statusCode\":\"404\",\"error\":\"Bucket not found\",\"message\":\"Bucket not found\"}"));
 
-            mockMvc.perform(get("/api/storage/institucion"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$", hasSize(1)))
-                    .andExpect(jsonPath("$[0].name").value("clinic.webp"));
+        mockMvc.perform(get("/api/storage/institucion"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("Could not list images from storage provider."));
 
-            mockServer.verify();
-        } finally {
-            ReflectionTestUtils.setField(storageService, "serviceRoleKey", originalKey);
-        }
+        mockServer.verify();
     }
 }
