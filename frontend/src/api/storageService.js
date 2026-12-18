@@ -1,5 +1,4 @@
 import axiosClient from './axiosClient';
-import { supabase } from '../config/supabaseClient';
 
 const ALLOWED_RASTER_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -53,36 +52,13 @@ export const uploadDoctorAvatar = async (file, doctorId = 'temp') => {
 };
 
 /**
- * List public images of the institution gallery from Supabase Storage (read-only).
+ * List public images of the institution gallery through the backend storage proxy.
  * @returns {Promise<Array<{name: string, url: string, path: string}>>}
  */
 export const getInstitucionGallery = async () => {
   try {
-    const { data, error } = await supabase.storage
-      .from('fotos-institucion')
-      .list('', {
-        limit: 100,
-        sortBy: { column: 'created_at', order: 'desc' },
-      });
-
-    if (error || !data) {
-      console.warn('Could not list images from "fotos-institucion" in Supabase:', error);
-      return [];
-    }
-
-    const validFiles = data.filter((item) => item.name && !item.name.startsWith('.'));
-
-    return validFiles.map((file) => {
-      const { data: publicUrlData } = supabase.storage
-        .from('fotos-institucion')
-        .getPublicUrl(file.name);
-
-      return {
-        name: file.name,
-        path: file.name,
-        url: publicUrlData?.publicUrl || '',
-      };
-    });
+    const response = await axiosClient.get('/storage/institucion');
+    return Array.isArray(response.data) ? response.data : [];
   } catch (err) {
     console.error('Error fetching institution gallery:', err);
     return [];

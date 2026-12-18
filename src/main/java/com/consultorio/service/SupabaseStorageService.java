@@ -1,6 +1,7 @@
 package com.consultorio.service;
 
 import com.consultorio.security.SecurityUtils;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,10 +15,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.util.UriUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -62,6 +67,11 @@ public class SupabaseStorageService {
 
     public record StorageUploadResult(String url, String path) {}
 
+    public record StorageGalleryItem(String name, String path, String url) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record SupabaseObjectEntry(String name, String id, Map<String, Object> metadata) {}
+
     private record ValidatedImage(byte[] bytes, String extension, String mimeType) {}
 
     public StorageUploadResult uploadDoctorAvatar(MultipartFile file, String requestedDoctorId) {
@@ -75,6 +85,66 @@ public class SupabaseStorageService {
                 image.extension()
         );
         return uploadToSupabase(doctoresBucket, objectPath, image);
+    }
+
+    public List<StorageGalleryItem> listInstitucionImages() {
+        if (supabaseUrl == null || supabaseUrl.isBlank() || serviceRoleKey == null || serviceRoleKey.isBlank()) {
+            log.warn("Supabase Storage is not configured; returning empty institution gallery.");
+            return List.of();
+        }
+
+        String baseUrl = requireCleanSupabaseUrl();
+        String key = requireServiceRoleKey();
+        String listUrl = baseUrl + "/storage/v1/object/list/" + institucionBucket;
+
+        HttpHeaders headers = buildAuthHeaders(key);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Map<String, Object> payload = Map.of(
+                "prefix", "",
+                "limit", 100,
+                "offset", 0,
+                "sortBy", Map.of("column", "created_at", "order", "desc")
+        );
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+        SupabaseObjectEntry[] entries;
+        try {
+            ResponseEntity<SupabaseObjectEntry[]> response = restTemplate.exchange(
+                    listUrl,
+                    HttpMethod.POST,
+                    entity,
+                    SupabaseObjectEntry[].class
+            );
+            entries = response.getBody();
+        } catch (RestClientResponseException ex) {
+            log.warn("Supabase Storage list failed with status {}", ex.getStatusCode().value());
+            throw new IllegalStateException("Could not list images from storage provider.");
+        }
+
+        if (entries == null || entries.length == 0) {
+            return List.of();
+        }
+
+        List<StorageGalleryItem> items = new ArrayList<>();
+        for (SupabaseObjectEntry entry : entries) {
+            if (entry == null || entry.name() == null || entry.name().isBlank()) {
+                continue;
+            }
+            String name = entry.name().trim();
+            if (name.startsWith(".") || name.contains("..") || name.contains("/") || name.contains("\\")) {
+                continue;
+            }
+            // Virtual folders returned by Supabase Storage list API have null id and null metadata
+            if (entry.id() == null && entry.metadata() == null) {
+                continue;
+            }
+            String encodedName = UriUtils.encodePathSegment(name, StandardCharsets.UTF_8);
+            String publicUrl = baseUrl + "/storage/v1/object/public/" + institucionBucket + "/" + encodedName;
+            items.add(new StorageGalleryItem(name, name, publicUrl));
+        }
+
+        return items;
     }
 
     public StorageUploadResult uploadInstitucionImage(MultipartFile file) {
