@@ -21,9 +21,9 @@ import {
 } from '@mui/material';
 import {
   CalendarMonth as CalendarIcon,
+  Search as SearchIcon,
   Schedule as ScheduleIcon,
   FolderCopy as TemplateIcon,
-  ArrowForward as ArrowForwardIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
   Warning as WarningIcon,
@@ -34,6 +34,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { doctorService } from '../../api/doctorService';
 import { isCancel } from '../../api/axiosClient';
+import DashboardActionButton from '../../components/common/DashboardActionButton';
 import dayjs from 'dayjs';
 
 const DoctorDashboard = () => {
@@ -237,7 +238,7 @@ const DoctorDashboard = () => {
         py: 3,
       }}
     >
-      <Box maxWidth="480px" width="100%" textAlign="center">
+      <Box maxWidth="520px" width="100%" textAlign="center">
         <Box mb={4}>
           <Typography variant="h4" fontWeight={700} color="primary" gutterBottom>
             ¡Hola, Dr/a. {nombreDoctor}!
@@ -263,7 +264,7 @@ const DoctorDashboard = () => {
         {success && <Alert severity="success" sx={{ mb: 3 }}>{success}</Alert>}
 
         {/* Resumen Diario */}
-        <Card sx={{ mb: 3, bgcolor: 'primary.light', borderColor: 'primary.main', borderRadius: 3 }}>
+        <Card sx={{ mb: 3, bgcolor: 'primary.light', borderColor: 'primary.main', borderRadius: '12px' }}>
           <CardContent sx={{ py: 2 }}>
             <Typography variant="subtitle2" color="primary.dark" fontWeight={700}>
               📊 FECHA: {dayjs().format('DD/MM/YYYY')}
@@ -274,109 +275,38 @@ const DoctorDashboard = () => {
           </CardContent>
         </Card>
 
-        {/* 1. Botones Principales de Navegación con Estética Premium */}
-        <Stack spacing={2.5}>
-          <Button
-            variant="contained"
-            color="primary"
-            size="large"
-            fullWidth
+        {/* 1. Botones Principales de Navegación */}
+        <Stack spacing={1.5}>
+          <DashboardActionButton
+            icon={<CalendarIcon />}
+            title="Ver y Gestionar Mi Agenda del Día"
+            subtitle="Revisá los pacientes agendados y asistencias de la jornada"
             onClick={() => navigate('/doctor/agenda')}
-            startIcon={<CalendarIcon sx={{ fontSize: 36 }} />}
-            endIcon={<ArrowForwardIcon />}
-            sx={{
-              py: 2.8,
-              px: 3.5,
-              justifyContent: 'space-between',
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              borderRadius: 3,
-              boxShadow: '0 6px 20px rgba(2, 132, 199, 0.28)',
-              transition: '0.2s',
-              '&:hover': {
-                transform: 'translateY(-2px)',
-                boxShadow: '0 8px 24px rgba(2, 132, 199, 0.35)',
-              },
-            }}
-          >
-            <Box textAlign="left">
-              <Typography variant="h6" fontWeight={700}>
-                Ver y Gestionar Mi Agenda del Día
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.9, display: 'block', fontWeight: 400, mt: 0.3 }}>
-                Revisá los pacientes agendados y asistencias de la jornada
-              </Typography>
-            </Box>
-          </Button>
+          />
 
-          <Button
-            variant="contained"
-            color="primary"
-            size="large"
-            fullWidth
+          <DashboardActionButton
+            icon={<SearchIcon />}
+            title="Buscar Turnos por Paciente"
+            subtitle="Consultá tus turnos próximos o históricos por nombre, apellido o DNI"
+            onClick={() => navigate('/doctor/buscar-turnos')}
+          />
+
+          <DashboardActionButton
+            icon={<ScheduleIcon />}
+            title="Configurar Mis Horarios de Atención"
+            subtitle="Definí los días y bloques horarios para la reserva web"
             onClick={() => navigate('/doctor/horarios')}
-            startIcon={<ScheduleIcon sx={{ fontSize: 36 }} />}
-            endIcon={<ArrowForwardIcon />}
-            sx={{
-              py: 2.8,
-              px: 3.5,
-              justifyContent: 'space-between',
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              borderRadius: 3,
-              boxShadow: '0 6px 20px rgba(2, 132, 199, 0.28)',
-              transition: '0.2s',
-              '&:hover': {
-                transform: 'translateY(-2px)',
-                boxShadow: '0 8px 24px rgba(2, 132, 199, 0.35)',
-              },
-            }}
-          >
-            <Box textAlign="left">
-              <Typography variant="h6" fontWeight={700}>
-                Configurar Mis Horarios de Atención
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.9, display: 'block', fontWeight: 400, mt: 0.3 }}>
-                Definí los días y bloques horarios para la reserva web
-              </Typography>
-            </Box>
-          </Button>
+          />
 
-          <Button
-            variant="contained"
-            color="primary"
-            size="large"
-            fullWidth
+          <DashboardActionButton
+            icon={<TemplateIcon />}
+            title="Ver Mis Plantillas de Agenda"
+            subtitle="Aplicá estructuras de horarios frecuentes en fechas puntuales"
             onClick={() => navigate('/doctor/plantillas')}
-            startIcon={<TemplateIcon sx={{ fontSize: 36 }} />}
-            endIcon={<ArrowForwardIcon />}
-            sx={{
-              py: 2.8,
-              px: 3.5,
-              justifyContent: 'space-between',
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              borderRadius: 3,
-              boxShadow: '0 6px 20px rgba(2, 132, 199, 0.28)',
-              transition: '0.2s',
-              '&:hover': {
-                transform: 'translateY(-2px)',
-                boxShadow: '0 8px 24px rgba(2, 132, 199, 0.35)',
-              },
-            }}
-          >
-            <Box textAlign="left">
-              <Typography variant="h6" fontWeight={700}>
-                Ver Mis Plantillas de Agenda
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.9, display: 'block', fontWeight: 400, mt: 0.3 }}>
-                Aplicá estructuras de horarios frecuentes en fechas puntuales
-              </Typography>
-            </Box>
-          </Button>
+          />
         </Stack>
 
-        {/* 2. Lista de Controles de Visibilidad y Advertencias (Ubicados un poco más abajo, con Borde Azul y Centro Claro) */}
+        {/* 2. Lista de Controles de Visibilidad y Advertencias */}
         <Stack spacing={2} sx={{ mt: 3.5 }}>
           {/* OPCIÓN 1: Switch de Visibilidad Pública */}
           <Paper
@@ -384,7 +314,7 @@ const DoctorDashboard = () => {
             sx={{
               p: 2.5,
               px: 3,
-              borderRadius: 3,
+              borderRadius: '12px',
               border: '2px solid #0284c7',
               bgcolor: '#e0f2fe',
               boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
@@ -441,7 +371,7 @@ const DoctorDashboard = () => {
             sx={{
               p: 2.5,
               px: 3,
-              borderRadius: 3,
+              borderRadius: '12px',
               border: '2px solid #0284c7',
               bgcolor: '#e0f2fe',
               boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
@@ -457,7 +387,7 @@ const DoctorDashboard = () => {
                   </Typography>
                 </Box>
                 <Chip
-                  label={tieneBloqueante ? '⚠️ BLOQUEO WEB ACTIVO' : '⚪ DESACTIVADA'}
+                  label={tieneBloqueante ? '⚠️ BLOQUEO ACTIVO' : '⚪ DESACTIVADA'}
                   size="small"
                   sx={{
                     fontWeight: 700,
@@ -509,7 +439,7 @@ const DoctorDashboard = () => {
             sx={{
               p: 2.5,
               px: 3,
-              borderRadius: 3,
+              borderRadius: '12px',
               border: '2px solid #0284c7',
               bgcolor: '#e0f2fe',
               boxShadow: '0 4px 12px rgba(2, 132, 199, 0.12)',
