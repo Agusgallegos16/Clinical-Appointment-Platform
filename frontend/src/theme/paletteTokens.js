@@ -147,6 +147,21 @@ const DARK_TOKENS = {
   },
 };
 
+export const THEME_SHAPE = {
+  borderRadius: 4,
+};
+
+export const COMPONENT_RADII = {
+  chip: 6,
+  button: 10,
+  input: 10,
+  alert: 10,
+  menu: 10,
+  card: 12,
+  paper: 12,
+  dialog: 12,
+};
+
 export function getPaletteTokens(mode) {
   return mode === 'dark' ? DARK_TOKENS : LIGHT_TOKENS;
 }

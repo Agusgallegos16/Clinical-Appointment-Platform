@@ -1,5 +1,5 @@
 import { createTheme } from '@mui/material/styles';
-import { getPaletteTokens } from './paletteTokens';
+import { COMPONENT_RADII, THEME_SHAPE, getPaletteTokens } from './paletteTokens';
 
 export const getCustomTheme = (mode) => {
   const { palette, surfaces } = getPaletteTokens(mode);
@@ -26,14 +26,12 @@ export const getCustomTheme = (mode) => {
         fontWeight: 600,
       },
     },
-    shape: {
-      borderRadius: 12,
-    },
+    shape: THEME_SHAPE,
     components: {
       MuiButton: {
         styleOverrides: {
           root: {
-            borderRadius: 10,
+            borderRadius: COMPONENT_RADII.button,
             boxShadow: 'none',
             paddingTop: 10,
             paddingBottom: 10,
@@ -43,9 +41,31 @@ export const getCustomTheme = (mode) => {
           },
         },
       },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.input,
+          },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.alert,
+          },
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.chip,
+          },
+        },
+      },
       MuiCard: {
         styleOverrides: {
           root: {
+            borderRadius: COMPONENT_RADII.card,
             backgroundColor: palette.background.paper,
             backgroundImage: 'none',
             boxShadow: surfaces.cardShadow,
@@ -60,6 +80,23 @@ export const getCustomTheme = (mode) => {
             backgroundColor: palette.background.paper,
             backgroundImage: isDark ? 'none' : undefined,
             border: `1px solid ${surfaces.paperBorder}`,
+          },
+          rounded: {
+            borderRadius: COMPONENT_RADII.paper,
+          },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: {
+          paper: {
+            borderRadius: COMPONENT_RADII.dialog,
+          },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            borderRadius: COMPONENT_RADII.menu,
           },
         },
       },

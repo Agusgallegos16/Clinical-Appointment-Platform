@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPaletteTokens } from './paletteTokens.js';
+import { COMPONENT_RADII, THEME_SHAPE, getPaletteTokens } from './paletteTokens.js';
 
 function hexToRgb(hex) {
   const normalized = hex.replace('#', '');
@@ -116,4 +116,18 @@ test('dark mode accent card avoids blinding light backgrounds while preserving r
     contrastRatio(accentCard.activeChipColor, accentCard.activeChipBg) >= 4.5,
     'active chip text must meet WCAG AA',
   );
+});
+
+test('global theme shape uses MUI 4px base unit so numeric borderRadius multipliers stay compact', () => {
+  assert.equal(THEME_SHAPE.borderRadius, 4);
+  assert.equal(THEME_SHAPE.borderRadius * 2, 8);
+  assert.equal(THEME_SHAPE.borderRadius * 3, 12);
+  assert.equal(THEME_SHAPE.borderRadius * 4, 16);
+
+  assert.equal(COMPONENT_RADII.chip, 6);
+  assert.equal(COMPONENT_RADII.button, 10);
+  assert.equal(COMPONENT_RADII.input, 10);
+  assert.equal(COMPONENT_RADII.card, 12);
+  assert.equal(COMPONENT_RADII.paper, 12);
+  assert.equal(COMPONENT_RADII.dialog, 12);
 });

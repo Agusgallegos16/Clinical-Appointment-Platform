@@ -131,6 +131,7 @@ const SecretariaAgenda = () => {
     setHighlightedSlot(null);
     setMensajeProximoTurno(null);
     lastScrolledKeyRef.current = null;
+    setMostrarCalendarioDoctor(false);
     setActiveStep(2);
     cargarAgendaYDisponibilidad(doctorEncontrado.id, fechaDestino);
   }, [doctores, location.pathname, location.state, navigate]);
@@ -179,8 +180,14 @@ const SecretariaAgenda = () => {
     setMensajeProximoTurno(null);
     lastScrolledKeyRef.current = null;
     limpiarEstadoProximoTurno();
+    setMostrarCalendarioDoctor(false);
     setActiveStep(2);
     cargarAgendaYDisponibilidad(selectedDoctor.id, fechaDestino, selectedEspecialidadFiltroAgenda);
+  };
+
+  const handleAbrirCalendarioDoctor = () => {
+    setMostrarCalendarioDoctor(true);
+    setActiveStep(2);
   };
 
   const handleCambiarFechaAgenda = (nuevaFecha) => {
@@ -235,6 +242,7 @@ const SecretariaAgenda = () => {
     onFound: async (proximo) => {
       if (!selectedDoctor) return;
       setFecha(proximo.fecha);
+      setMostrarCalendarioDoctor(false);
       setActiveStep(2);
       setTabFiltro((prev) => (prev === 1 ? 2 : prev));
       lastScrolledKeyRef.current = null;
@@ -624,84 +632,86 @@ const SecretariaAgenda = () => {
       )}
 
       {/* =================================================================== */}
-      {/* PASO 1: SELECCIONAR DÍA / FECHA                                     */}
+      {/* PASO 1: ELEGIR VISTA                                                */}
       {/* =================================================================== */}
       {activeStep === 1 && selectedDoctor && (
-        mostrarCalendarioDoctor ? (
-          <SecretariaDoctorCalendarView
-            doctor={selectedDoctor}
-            initialDate={fecha}
-            onBack={() => setMostrarCalendarioDoctor(false)}
-          />
-        ) : (
-          <Box maxWidth="600px" mx="auto">
+        <Box maxWidth="600px" mx="auto">
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => {
+              setMostrarCalendarioDoctor(false);
+              setActiveStep(0);
+            }}
+            sx={{ mb: 2, fontWeight: 600 }}
+          >
+            Volver a Selección de Médico
+          </Button>
+
+          <Paper sx={{ p: 4, borderRadius: 3, textAlign: 'center' }}>
+            <DoctorProfileHeader
+              doctor={selectedDoctor}
+              layout="centered"
+              sx={{ mb: 3.5 }}
+            />
+
             <Button
-              startIcon={<ArrowBackIcon />}
-              onClick={() => {
-                setMostrarCalendarioDoctor(false);
-                setActiveStep(0);
-              }}
-              sx={{ mb: 2, fontWeight: 600 }}
+              variant="outlined"
+              color="primary"
+              size="large"
+              fullWidth
+              startIcon={<CalendarIcon />}
+              onClick={handleConfirmarFecha}
+              sx={{ py: 1.8, fontWeight: 700 }}
             >
-              Volver a Selección de Médico
+              Ver Turnos
             </Button>
 
-            <Paper sx={{ p: 4, borderRadius: 3, textAlign: 'center' }}>
-              <DoctorProfileHeader
-                doctor={selectedDoctor}
-                layout="centered"
-                sx={{ mb: 3.5 }}
-              />
-
+            <Box mt={2}>
               <Button
                 variant="outlined"
                 color="primary"
                 size="large"
                 fullWidth
-                startIcon={<CalendarIcon />}
-                onClick={handleConfirmarFecha}
-                sx={{ py: 1.8, fontWeight: 700 }}
+                startIcon={<DateRangeIcon />}
+                onClick={handleAbrirCalendarioDoctor}
+                sx={{ fontWeight: 600 }}
               >
-                Ver Turnos
+                Ver agenda
               </Button>
+            </Box>
 
-              <Box mt={2}>
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  size="large"
-                  fullWidth
-                  startIcon={<DateRangeIcon />}
-                  onClick={() => setMostrarCalendarioDoctor(true)}
-                  sx={{ fontWeight: 600 }}
-                >
-                  Ver agenda
-                </Button>
-              </Box>
-
-              <Box mt={2}>
-                <BotonProximoTurnoDisponible
-                  fullWidth
-                  size="large"
-                  onClick={() => {
-                    setMensajeProximoTurno(null);
-                    buscarProximoTurno();
-                  }}
-                  loading={loadingProximoTurno}
-                  disabled={!selectedDoctor || loading}
-                  sinDisponibilidad={sinProximoTurno}
-                  error={errorProximoTurno}
-                />
-              </Box>
-            </Paper>
-          </Box>
-        )
+            <Box mt={2}>
+              <BotonProximoTurnoDisponible
+                fullWidth
+                size="large"
+                onClick={() => {
+                  setMensajeProximoTurno(null);
+                  buscarProximoTurno();
+                }}
+                loading={loadingProximoTurno}
+                disabled={!selectedDoctor || loading}
+                sinDisponibilidad={sinProximoTurno}
+                error={errorProximoTurno}
+              />
+            </Box>
+          </Paper>
+        </Box>
       )}
 
       {/* =================================================================== */}
-      {/* PASO 2: VER AGENDA Y FILTRAR / AGENDAR                             */}
+      {/* PASO 2: VER AGENDA / TURNOS Y AGENDAR                               */}
       {/* =================================================================== */}
       {activeStep === 2 && selectedDoctor && (
+        mostrarCalendarioDoctor ? (
+          <SecretariaDoctorCalendarView
+            doctor={selectedDoctor}
+            initialDate={fecha}
+            onBack={() => {
+              setMostrarCalendarioDoctor(false);
+              setActiveStep(1);
+            }}
+          />
+        ) : (
         <Box maxWidth="1000px" mx="auto">
           {/* Banner Resumen del Profesional y Fecha Elegidos */}
           <Paper
@@ -1048,6 +1058,7 @@ const SecretariaAgenda = () => {
             onConfirm={handleConfirmarCancelacion}
           />
         </Box>
+        )
       )}
     </Box>
   );
