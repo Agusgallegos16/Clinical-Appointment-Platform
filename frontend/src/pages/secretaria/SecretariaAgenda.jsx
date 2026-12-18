@@ -654,7 +654,7 @@ const SecretariaAgenda = () => {
               fullWidth
               startIcon={<CalendarIcon />}
               onClick={handleConfirmarFecha}
-              sx={{ py: 1.8, fontWeight: 700, borderRadius: 2 }}
+              sx={{ py: 1.8, fontWeight: 700 }}
             >
               Ver Agenda & Turnos
             </Button>
@@ -722,7 +722,7 @@ const SecretariaAgenda = () => {
                   alignItems={{ xs: 'flex-start', md: 'flex-end' }}
                 >
                   <Button
-                    variant="outlined"
+                    variant="text"
                     color="primary"
                     size="small"
                     startIcon={<ArrowBackIcon />}
@@ -732,7 +732,11 @@ const SecretariaAgenda = () => {
                       limpiarEstadoProximoTurno();
                       setActiveStep(1);
                     }}
-                    sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}
+                    sx={{
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      '&:hover': { boxShadow: 'none' },
+                    }}
                   >
                     Volver
                   </Button>
