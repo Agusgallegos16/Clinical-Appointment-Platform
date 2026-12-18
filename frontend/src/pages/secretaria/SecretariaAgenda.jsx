@@ -34,8 +34,6 @@ import {
   CalendarMonth as CalendarIcon,
   MedicalServices as MedicalIcon,
   ArrowBack as ArrowBackIcon,
-  RestartAlt as RestartIcon,
-  CheckCircle as CheckIcon,
   FilterList as FilterListIcon,
   Block as BlockIcon,
   AddCircleOutline as AddCircleOutlineIcon,
@@ -47,6 +45,7 @@ import { turnoService } from '../../api/turnoService';
 import ModalAgendarSecretaria from '../../components/secretaria/ModalAgendarSecretaria';
 import ModalAgregarSlotSecretaria from '../../components/secretaria/ModalAgregarSlotSecretaria';
 import ModalCancelarTurnoSecretaria from '../../components/secretaria/ModalCancelarTurnoSecretaria';
+import DoctorSelectionCard from '../../components/secretaria/DoctorSelectionCard';
 import BotonProximoTurnoDisponible from '../../components/turnos/BotonProximoTurnoDisponible';
 import { useProximoTurnoDisponible } from '../../hooks/useProximoTurnoDisponible';
 import {
@@ -595,67 +594,7 @@ const SecretariaAgenda = () => {
             <Grid container spacing={2.5}>
               {doctoresFiltrados.map((doc) => (
                 <Grid item xs={12} sm={6} md={4} key={doc.id}>
-                  <Card
-                    sx={{
-                      height: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      borderRadius: 3,
-                      transition: '0.2s',
-                      '&:hover': {
-                        transform: 'translateY(-3px)',
-                        boxShadow: '0 6px 18px rgba(2, 132, 199, 0.2)',
-                      },
-                    }}
-                  >
-                    <CardContent>
-                      <Box display="flex" alignItems="center" gap={2} mb={2}>
-                        <Avatar
-                          src={doc.fotoUrl}
-                          alt={`${doc.nombre} ${doc.apellido}`}
-                          sx={{ width: 56, height: 56, bgcolor: 'primary.main', fontWeight: 700, fontSize: '1.4rem' }}
-                        >
-                          {doc.nombre?.charAt(0).toUpperCase()}
-                        </Avatar>
-                        <Box>
-                          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
-                            <Typography variant="h6" fontWeight={700}>
-                              Dr. {doc.nombre} {doc.apellido}
-                            </Typography>
-                            {doc.disponibleParaTurnos === false && (
-                              <Chip label="Oculto" size="small" color="warning" />
-                            )}
-                          </Box>
-                          <Typography variant="caption" color="text.secondary">
-                            📧 {doc.usuario?.email || 'Medicina General'}
-                          </Typography>
-                        </Box>
-                      </Box>
-
-                      <Typography variant="caption" fontWeight={600} display="block" mb={0.5}>
-                        Especialidades:
-                      </Typography>
-                      <Box display="flex" flexWrap="wrap" gap={0.5}>
-                        {doc.especialidades?.map((esp) => (
-                          <Chip key={esp.id} label={esp.nombre} size="small" color="primary" variant="outlined" />
-                        ))}
-                      </Box>
-                    </CardContent>
-
-                    <Box p={2} pt={0}>
-                      <Button
-                        variant="contained"
-                        fullWidth
-                        size="medium"
-                        startIcon={<CheckIcon />}
-                        onClick={() => handleSelectDoctor(doc)}
-                        sx={{ borderRadius: 2, fontWeight: 700 }}
-                      >
-                        Seleccionar Profesional
-                      </Button>
-                    </Box>
-                  </Card>
+                  <DoctorSelectionCard doctor={doc} onSelect={handleSelectDoctor} />
                 </Grid>
               ))}
             </Grid>
@@ -786,16 +725,16 @@ const SecretariaAgenda = () => {
                     variant="outlined"
                     color="primary"
                     size="small"
-                    startIcon={<RestartIcon />}
+                    startIcon={<ArrowBackIcon />}
                     onClick={() => {
                       setHighlightedSlot(null);
                       setMensajeProximoTurno(null);
                       limpiarEstadoProximoTurno();
-                      setActiveStep(0);
+                      setActiveStep(1);
                     }}
-                    sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+                    sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}
                   >
-                    Regresar
+                    Volver
                   </Button>
                   <Box
                     display="flex"
