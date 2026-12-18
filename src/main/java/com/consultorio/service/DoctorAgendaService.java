@@ -263,7 +263,7 @@ public class DoctorAgendaService {
     @Transactional(readOnly = true)
     public List<SlotHorario> obtenerSlotsDoctor(UUID doctorId, LocalDate desde, LocalDate hasta) {
         Doctor doctor = doctorRepository.findById(doctorId).orElse(null);
-        securityUtils.verificarAccesoDoctor(doctor, false);
+        securityUtils.verificarAccesoDoctor(doctor, true);
         if (desde != null && hasta != null) {
             return slotHorarioRepository.findByDoctorIdAndFechaBetween(doctorId, desde, hasta);
         }

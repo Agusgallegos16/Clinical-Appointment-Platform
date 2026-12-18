@@ -210,8 +210,8 @@ public class DoctorController {
 
     // ENDPOINTS DE SLOTS INDIVIDUALES
     @GetMapping("/{id}/slots")
-    @PreAuthorize("hasRole('DOCTOR') or hasRole('ADMIN')")
-    @Operation(summary = "Obtener la lista de slots instanciados concretos del doctor (DOCTOR / ADMIN)")
+    @PreAuthorize("hasRole('DOCTOR') or hasRole('ADMIN') or hasRole('SECRETARIA')")
+    @Operation(summary = "Obtener la lista de slots instanciados concretos del doctor (DOCTOR / ADMIN / SECRETARIA)")
     public ResponseEntity<List<SlotHorarioResponseDTO>> obtenerSlots(
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,

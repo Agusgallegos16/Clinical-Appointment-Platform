@@ -1,19 +1,20 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Container, Link, useTheme } from '@mui/material';
+import { getThemeSurfaces } from '../theme/paletteTokens';
 
 const Footer = () => {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+  const { footer } = getThemeSurfaces(theme);
 
   const linkStyle = {
-    color: isDark ? '#cbd5e1' : '#475569',
+    color: theme.palette.text.secondary,
     fontWeight: 600,
     fontSize: '0.92rem',
     textDecoration: 'none',
     transition: 'all 0.2s ease-in-out',
     '&:hover': {
-      color: isDark ? '#38bdf8' : '#0284c7',
+      color: theme.palette.primary.main,
       textDecoration: 'underline',
       transform: 'translateY(-1px)',
     },
@@ -23,15 +24,15 @@ const Footer = () => {
     <Box
       component="footer"
       sx={{
+        width: '100%',
+        flexShrink: 0,
         py: 2.5,
         px: 2,
         mt: 'auto',
-        backgroundColor: isDark ? '#0b1329' : '#ffffff',
+        backgroundColor: footer.bg,
         borderTop: '1px solid',
-        borderColor: isDark ? '#1e293b' : '#e2e8f0',
-        boxShadow: isDark
-          ? '0 -4px 20px rgba(0,0,0,0.25)'
-          : '0 -2px 12px rgba(0,0,0,0.04)',
+        borderColor: footer.border,
+        boxShadow: footer.shadow,
       }}
     >
       <Container maxWidth="lg">

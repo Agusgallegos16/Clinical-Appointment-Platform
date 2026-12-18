@@ -20,6 +20,7 @@ import {
   CheckCircleOutline as CheckIcon,
 } from '@mui/icons-material';
 import { pacienteService } from '../../api/pacienteService';
+import { getThemeSurfaces } from '../../theme/paletteTokens';
 import dayjs from 'dayjs';
 
 const CompletarPerfilModal = ({ open, onClose, onSuccess, initialData = {} }) => {
@@ -125,15 +126,15 @@ const CompletarPerfilModal = ({ open, onClose, onSuccess, initialData = {} }) =>
       <DialogTitle sx={{ pb: 1 }}>
         <Box display="flex" alignItems="center" gap={1.5}>
           <Box
-            sx={{
-              bgcolor: 'primary.light',
-              color: 'primary.main',
+            sx={(theme) => ({
+              bgcolor: getThemeSurfaces(theme).actionButton.iconBg,
+              color: theme.palette.primary.main,
               p: 1,
               borderRadius: 2,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-            }}
+            })}
           >
             <ProfileIcon fontSize="medium" />
           </Box>

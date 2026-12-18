@@ -146,11 +146,12 @@ class Phase2IndependentSecurityProbesTest {
         mockMvc.perform(post("/api/doctores/" + docB.getId() + "/aplicar-plantilla").contentType(MediaType.APPLICATION_JSON).content(aplicarBody)).andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/turnos/" + turnoB.getId() + "/estado").param("nuevoEstado", "COMPLETADO")).andExpect(status().isUnauthorized());
 
-        // 2. SECRETARIA -> 403 on all 14 non-slot endpoints + turno estado
+        // 2. SECRETARIA -> 403 on non-slot endpoints + turno estado; 200 on GET /slots (used by secretary calendar)
         mockMvc.perform(patch("/api/doctores/" + docB.getId() + "/disponibilidad-turnos").param("disponible", "false").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/doctores/" + docB.getId() + "/horarios").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/doctores/horarios/" + horarioB.getId()).with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/doctores/" + docB.getId() + "/slots").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/doctores/" + docB.getId() + "/slots").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/doctores/" + docB.getId() + "/slots").with(user("pac@test.com").roles("PACIENTE"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/doctores/" + docB.getId() + "/plantillas").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
         mockMvc.perform(put("/api/turnos/" + turnoB.getId() + "/estado").param("nuevoEstado", "COMPLETADO").with(user("sec@test.com").roles("SECRETARIA"))).andExpect(status().isForbidden());
 

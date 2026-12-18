@@ -23,6 +23,7 @@ import GestionMenores from './pages/paciente/GestionMenores';
 // Doctor Pages
 import DoctorDashboard from './pages/doctor/DoctorDashboard';
 import DoctorAgenda from './pages/doctor/DoctorAgenda';
+import DoctorBuscarTurnos from './pages/doctor/DoctorBuscarTurnos';
 import DoctorHorarios from './pages/doctor/DoctorHorarios';
 import DoctorPlantillas from './pages/doctor/DoctorPlantillas';
 
@@ -104,6 +105,7 @@ const AppContent = () => {
             <Route element={<ProtectedRoute allowedRoles={['DOCTOR']} />}>
               <Route path="/doctor" element={<DoctorDashboard />} />
               <Route path="/doctor/agenda" element={<DoctorAgenda />} />
+              <Route path="/doctor/buscar-turnos" element={<DoctorBuscarTurnos />} />
               <Route path="/doctor/horarios" element={<DoctorHorarios />} />
               <Route path="/doctor/plantillas" element={<DoctorPlantillas />} />
             </Route>

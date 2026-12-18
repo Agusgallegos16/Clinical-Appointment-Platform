@@ -68,7 +68,9 @@ const MainLayout = () => {
         component="main"
         sx={{
           flexGrow: 1,
-          p: { xs: 2, sm: 3 },
+          px: { xs: 2, sm: 3 },
+          pt: { xs: 2, sm: 3 },
+          pb: { xs: 4, sm: 5 },
           width: '100%',
           maxWidth: '100%',
           overflowX: 'hidden',
@@ -84,8 +86,9 @@ const MainLayout = () => {
             <Outlet />
           </ErrorBoundary>
         </Box>
-        <Footer />
       </Box>
+
+      <Footer />
 
       <EditarPerfilModal open={openEditPerfil} onClose={() => setOpenEditPerfil(false)} />
     </Box>

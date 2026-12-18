@@ -518,4 +518,63 @@ class DoctorIdorSecurityTest {
                 .andExpect(jsonPath("$.horaInicio").value("09:30:00"))
                 .andExpect(jsonPath("$.horaFin").value("10:00:00"));
     }
+
+    @Test
+    @DisplayName("GET /api/doctores/{id}/slots allows SECRETARIA, ADMIN, and owner DOCTOR, blocking IDOR, PACIENTE, and anonymous")
+    void getSlotsAllowsSecretariaAdminAndOwnerDoctorButBlocksIdorAndPaciente() throws Exception {
+        String desde = fechaFutura.minusDays(1).toString();
+        String hasta = fechaFutura.plusDays(1).toString();
+
+        // Anonymous -> 401
+        mockMvc.perform(get("/api/doctores/" + doctorB.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta))
+                .andExpect(status().isUnauthorized());
+
+        // PACIENTE -> 403
+        mockMvc.perform(get("/api/doctores/" + doctorB.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user("paciente@test.com").roles("PACIENTE")))
+                .andExpect(status().isForbidden());
+
+        // Doctor A attempting to read Doctor B's slots -> 403 (IDOR blocked)
+        mockMvc.perform(get("/api/doctores/" + doctorB.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user(usuarioDoctorA.getEmail()).roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+
+        // Doctor A attempting to read nonexistent doctor's slots -> 403 (fail-closed)
+        mockMvc.perform(get("/api/doctores/" + UUID.randomUUID() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user(usuarioDoctorA.getEmail()).roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+
+        // SECRETARIA can read Doctor B's slots -> 200 with Doctor B's slot
+        mockMvc.perform(get("/api/doctores/" + doctorB.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user("secretaria@test.com").roles("SECRETARIA")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(slotB.getId()))
+                .andExpect(jsonPath("$[0].especialidadId").value(especialidad.getId()));
+
+        // ADMIN can read Doctor B's slots -> 200
+        mockMvc.perform(get("/api/doctores/" + doctorB.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user("admin@test.com").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(slotB.getId()));
+
+        // Owner Doctor A can read own slots -> 200
+        mockMvc.perform(get("/api/doctores/" + doctorA.getId() + "/slots")
+                        .param("desde", desde)
+                        .param("hasta", hasta)
+                        .with(user(usuarioDoctorA.getEmail()).roles("DOCTOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(slotA.getId()));
+    }
 }

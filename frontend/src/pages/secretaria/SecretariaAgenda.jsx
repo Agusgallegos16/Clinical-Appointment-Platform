@@ -20,7 +20,6 @@ import {
   FormControlLabel,
   InputLabel,
   Switch,
-  Avatar,
   Stepper,
   Step,
   StepLabel,
@@ -32,10 +31,9 @@ import {
   Cancel as CancelIcon,
   Search as SearchIcon,
   CalendarMonth as CalendarIcon,
+  DateRange as DateRangeIcon,
   MedicalServices as MedicalIcon,
   ArrowBack as ArrowBackIcon,
-  RestartAlt as RestartIcon,
-  CheckCircle as CheckIcon,
   FilterList as FilterListIcon,
   Block as BlockIcon,
   AddCircleOutline as AddCircleOutlineIcon,
@@ -47,6 +45,10 @@ import { turnoService } from '../../api/turnoService';
 import ModalAgendarSecretaria from '../../components/secretaria/ModalAgendarSecretaria';
 import ModalAgregarSlotSecretaria from '../../components/secretaria/ModalAgregarSlotSecretaria';
 import ModalCancelarTurnoSecretaria from '../../components/secretaria/ModalCancelarTurnoSecretaria';
+import DoctorSelectionCard from '../../components/secretaria/DoctorSelectionCard';
+import DoctorProfileHeader from '../../components/secretaria/DoctorProfileHeader';
+import SecretariaDoctorCalendarView from '../../components/secretaria/SecretariaDoctorCalendarView';
+import AgendaDatePickerBar from '../../components/agenda/AgendaDatePickerBar';
 import BotonProximoTurnoDisponible from '../../components/turnos/BotonProximoTurnoDisponible';
 import { useProximoTurnoDisponible } from '../../hooks/useProximoTurnoDisponible';
 import {
@@ -62,6 +64,7 @@ const SecretariaAgenda = () => {
   const navigate = useNavigate();
 
   const [activeStep, setActiveStep] = useState(0);
+  const [mostrarCalendarioDoctor, setMostrarCalendarioDoctor] = useState(false);
 
   const [doctores, setDoctores] = useState([]);
   const [especialidades, setEspecialidades] = useState([]);
@@ -128,6 +131,7 @@ const SecretariaAgenda = () => {
     setHighlightedSlot(null);
     setMensajeProximoTurno(null);
     lastScrolledKeyRef.current = null;
+    setMostrarCalendarioDoctor(false);
     setActiveStep(2);
     cargarAgendaYDisponibilidad(doctorEncontrado.id, fechaDestino);
   }, [doctores, location.pathname, location.state, navigate]);
@@ -157,6 +161,7 @@ const SecretariaAgenda = () => {
 
   const handleSelectDoctor = (doc) => {
     setSelectedDoctor(doc);
+    setMostrarCalendarioDoctor(false);
     setSelectedEspecialidadFiltroAgenda('');
     setHighlightedSlot(null);
     setMensajeProximoTurno(null);
@@ -166,16 +171,33 @@ const SecretariaAgenda = () => {
   };
 
   const handleConfirmarFecha = () => {
-    if (!fecha) {
-      setError('Por favor seleccioná una fecha válida.');
-      return;
+    const fechaDestino =
+      fecha && dayjs(fecha).isValid() ? fecha : dayjs().format('YYYY-MM-DD');
+    if (fechaDestino !== fecha) {
+      setFecha(fechaDestino);
     }
     setHighlightedSlot(null);
     setMensajeProximoTurno(null);
     lastScrolledKeyRef.current = null;
     limpiarEstadoProximoTurno();
+    setMostrarCalendarioDoctor(false);
     setActiveStep(2);
-    cargarAgendaYDisponibilidad(selectedDoctor.id, fecha);
+    cargarAgendaYDisponibilidad(selectedDoctor.id, fechaDestino, selectedEspecialidadFiltroAgenda);
+  };
+
+  const handleAbrirCalendarioDoctor = () => {
+    setMostrarCalendarioDoctor(true);
+    setActiveStep(2);
+  };
+
+  const handleCambiarFechaAgenda = (nuevaFecha) => {
+    setFecha(nuevaFecha);
+    if (!selectedDoctor || !nuevaFecha || !dayjs(nuevaFecha).isValid()) return;
+    setHighlightedSlot(null);
+    setMensajeProximoTurno(null);
+    lastScrolledKeyRef.current = null;
+    limpiarEstadoProximoTurno();
+    cargarAgendaYDisponibilidad(selectedDoctor.id, nuevaFecha, selectedEspecialidadFiltroAgenda);
   };
 
   const cargarAgendaYDisponibilidad = async (doctorId, fechaSel, espFiltro = '') => {
@@ -220,6 +242,7 @@ const SecretariaAgenda = () => {
     onFound: async (proximo) => {
       if (!selectedDoctor) return;
       setFecha(proximo.fecha);
+      setMostrarCalendarioDoctor(false);
       setActiveStep(2);
       setTabFiltro((prev) => (prev === 1 ? 2 : prev));
       lastScrolledKeyRef.current = null;
@@ -496,11 +519,12 @@ const SecretariaAgenda = () => {
 
   const especialidadPrincipal = selectedDoctor?.especialidades?.[0];
 
-  const steps = ['Seleccionar Médico', 'Seleccionar Día', 'Agendar'];
+  const steps = ['Seleccionar Médico', 'Elegir Vista', 'Agendar'];
 
   return (
-    <Box maxWidth="1000px" mx="auto">
-      {/* Header */}
+    <Box>
+      <Box maxWidth="1000px" mx="auto">
+        {/* Header */}
       <Box mb={3}>
         <Typography variant="h4" fontWeight={700} color="primary" mb={0.5}>
           Revisar Agenda Médica
@@ -517,7 +541,10 @@ const SecretariaAgenda = () => {
             <Step key={label} completed={activeStep > index}>
               <StepLabel
                 onClick={() => {
-                  if (index < activeStep) setActiveStep(index);
+                  if (index < activeStep) {
+                    setMostrarCalendarioDoctor(false);
+                    setActiveStep(index);
+                  }
                 }}
                 sx={{ cursor: index < activeStep ? 'pointer' : 'default' }}
               >
@@ -531,12 +558,13 @@ const SecretariaAgenda = () => {
       </Paper>
 
       {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+      </Box>
 
       {/* =================================================================== */}
       {/* PASO 0: SELECCIONAR MÉDICO DE LA NÓMINA                             */}
       {/* =================================================================== */}
       {activeStep === 0 && (
-        <Box>
+        <Box maxWidth="1000px" mx="auto">
           <Paper sx={{ p: 2.5, mb: 3, borderRadius: 3 }}>
             <Grid container spacing={2} alignItems="center">
               <Grid item xs={12} sm={6} md={5}>
@@ -595,67 +623,7 @@ const SecretariaAgenda = () => {
             <Grid container spacing={2.5}>
               {doctoresFiltrados.map((doc) => (
                 <Grid item xs={12} sm={6} md={4} key={doc.id}>
-                  <Card
-                    sx={{
-                      height: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      borderRadius: 3,
-                      transition: '0.2s',
-                      '&:hover': {
-                        transform: 'translateY(-3px)',
-                        boxShadow: '0 6px 18px rgba(2, 132, 199, 0.2)',
-                      },
-                    }}
-                  >
-                    <CardContent>
-                      <Box display="flex" alignItems="center" gap={2} mb={2}>
-                        <Avatar
-                          src={doc.fotoUrl}
-                          alt={`${doc.nombre} ${doc.apellido}`}
-                          sx={{ width: 56, height: 56, bgcolor: 'primary.main', fontWeight: 700, fontSize: '1.4rem' }}
-                        >
-                          {doc.nombre?.charAt(0).toUpperCase()}
-                        </Avatar>
-                        <Box>
-                          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
-                            <Typography variant="h6" fontWeight={700}>
-                              Dr. {doc.nombre} {doc.apellido}
-                            </Typography>
-                            {doc.disponibleParaTurnos === false && (
-                              <Chip label="Oculto" size="small" color="warning" />
-                            )}
-                          </Box>
-                          <Typography variant="caption" color="text.secondary">
-                            📧 {doc.usuario?.email || 'Medicina General'}
-                          </Typography>
-                        </Box>
-                      </Box>
-
-                      <Typography variant="caption" fontWeight={600} display="block" mb={0.5}>
-                        Especialidades:
-                      </Typography>
-                      <Box display="flex" flexWrap="wrap" gap={0.5}>
-                        {doc.especialidades?.map((esp) => (
-                          <Chip key={esp.id} label={esp.nombre} size="small" color="primary" variant="outlined" />
-                        ))}
-                      </Box>
-                    </CardContent>
-
-                    <Box p={2} pt={0}>
-                      <Button
-                        variant="contained"
-                        fullWidth
-                        size="medium"
-                        startIcon={<CheckIcon />}
-                        onClick={() => handleSelectDoctor(doc)}
-                        sx={{ borderRadius: 2, fontWeight: 700 }}
-                      >
-                        Seleccionar Profesional
-                      </Button>
-                    </Box>
-                  </Card>
+                  <DoctorSelectionCard doctor={doc} onSelect={handleSelectDoctor} />
                 </Grid>
               ))}
             </Grid>
@@ -664,61 +632,53 @@ const SecretariaAgenda = () => {
       )}
 
       {/* =================================================================== */}
-      {/* PASO 1: SELECCIONAR DÍA / FECHA                                     */}
+      {/* PASO 1: ELEGIR VISTA                                                */}
       {/* =================================================================== */}
       {activeStep === 1 && selectedDoctor && (
         <Box maxWidth="600px" mx="auto">
           <Button
             startIcon={<ArrowBackIcon />}
-            onClick={() => setActiveStep(0)}
+            onClick={() => {
+              setMostrarCalendarioDoctor(false);
+              setActiveStep(0);
+            }}
             sx={{ mb: 2, fontWeight: 600 }}
           >
             Volver a Selección de Médico
           </Button>
 
           <Paper sx={{ p: 4, borderRadius: 3, textAlign: 'center' }}>
-            <Box display="flex" flexDirection="column" alignItems="center" gap={1.5} mb={3}>
-              <Avatar
-                src={selectedDoctor.fotoUrl}
-                alt={`${selectedDoctor.nombre} ${selectedDoctor.apellido}`}
-                sx={{ width: 80, height: 80, bgcolor: 'primary.main', fontWeight: 700, fontSize: '1.8rem' }}
-              >
-                {selectedDoctor.nombre?.charAt(0).toUpperCase()}
-              </Avatar>
-              <Box>
-                <Typography variant="h5" fontWeight={700} color="primary">
-                  Dr. {selectedDoctor.nombre} {selectedDoctor.apellido}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {selectedDoctor.especialidades?.map(e => e.nombre).join(', ') || 'Medicina General'}
-                </Typography>
-              </Box>
-            </Box>
-
-            <Typography variant="subtitle1" fontWeight={700} mb={2}>
-              Seleccioná la Fecha para consultar la Agenda:
-            </Typography>
-
-            <TextField
-              fullWidth
-              type="date"
-              label="Fecha Seleccionada"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              sx={{ mb: 4 }}
+            <DoctorProfileHeader
+              doctor={selectedDoctor}
+              layout="centered"
+              sx={{ mb: 3.5 }}
             />
 
             <Button
-              variant="contained"
+              variant="outlined"
+              color="primary"
               size="large"
               fullWidth
               startIcon={<CalendarIcon />}
               onClick={handleConfirmarFecha}
-              sx={{ py: 1.8, fontWeight: 700, borderRadius: 2 }}
+              sx={{ py: 1.8, fontWeight: 700 }}
             >
-              Ver Agenda & Turnos
+              Ver Turnos
             </Button>
+
+            <Box mt={2}>
+              <Button
+                variant="outlined"
+                color="primary"
+                size="large"
+                fullWidth
+                startIcon={<DateRangeIcon />}
+                onClick={handleAbrirCalendarioDoctor}
+                sx={{ fontWeight: 600 }}
+              >
+                Ver agenda
+              </Button>
+            </Box>
 
             <Box mt={2}>
               <BotonProximoTurnoDisponible
@@ -739,10 +699,20 @@ const SecretariaAgenda = () => {
       )}
 
       {/* =================================================================== */}
-      {/* PASO 2: VER AGENDA Y FILTRAR / AGENDAR                             */}
+      {/* PASO 2: VER AGENDA / TURNOS Y AGENDAR                               */}
       {/* =================================================================== */}
       {activeStep === 2 && selectedDoctor && (
-        <Box>
+        mostrarCalendarioDoctor ? (
+          <SecretariaDoctorCalendarView
+            doctor={selectedDoctor}
+            initialDate={fecha}
+            onBack={() => {
+              setMostrarCalendarioDoctor(false);
+              setActiveStep(1);
+            }}
+          />
+        ) : (
+        <Box maxWidth="1000px" mx="auto">
           {/* Banner Resumen del Profesional y Fecha Elegidos */}
           <Paper
             sx={{
@@ -756,23 +726,14 @@ const SecretariaAgenda = () => {
           >
             <Grid container spacing={2} alignItems="center" justifyContent="space-between">
               <Grid item xs={12} md={7}>
-                <Box display="flex" alignItems="center" gap={2}>
-                  <Avatar
-                    src={selectedDoctor.fotoUrl}
-                    alt={`${selectedDoctor.nombre} ${selectedDoctor.apellido}`}
-                    sx={{ width: 56, height: 56, bgcolor: 'primary.main', fontWeight: 700, fontSize: '1.3rem' }}
-                  >
-                    {selectedDoctor.nombre?.charAt(0).toUpperCase()}
-                  </Avatar>
-                  <Box>
-                    <Typography variant="h6" fontWeight={700} color="primary">
-                      Dr. {selectedDoctor.nombre} {selectedDoctor.apellido}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      📅 Fecha: <strong>{dayjs(fecha).format('DD/MM/YYYY')}</strong> | Especialidades: {selectedDoctor.especialidades?.map(e => e.nombre).join(', ') || 'General'}
-                    </Typography>
-                  </Box>
-                </Box>
+                <DoctorProfileHeader
+                  doctor={selectedDoctor}
+                  subtitle={
+                    <>
+                      📅 Fecha: <strong>{dayjs(fecha).isValid() ? dayjs(fecha).format('DD/MM/YYYY') : '—'}</strong> | Especialidades: {selectedDoctor.especialidades?.map(e => e.nombre).join(', ') || 'General'}
+                    </>
+                  }
+                />
               </Grid>
 
               <Grid item xs={12} md={5}>
@@ -783,19 +744,23 @@ const SecretariaAgenda = () => {
                   alignItems={{ xs: 'flex-start', md: 'flex-end' }}
                 >
                   <Button
-                    variant="outlined"
+                    variant="text"
                     color="primary"
                     size="small"
-                    startIcon={<RestartIcon />}
+                    startIcon={<ArrowBackIcon />}
                     onClick={() => {
                       setHighlightedSlot(null);
                       setMensajeProximoTurno(null);
                       limpiarEstadoProximoTurno();
-                      setActiveStep(0);
+                      setActiveStep(1);
                     }}
-                    sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+                    sx={{
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      '&:hover': { boxShadow: 'none' },
+                    }}
                   >
-                    Regresar
+                    Volver
                   </Button>
                   <Box
                     display="flex"
@@ -853,6 +818,14 @@ const SecretariaAgenda = () => {
               </Box>
             )}
           </Paper>
+
+          {/* Selector de fecha directo en Ver Turnos */}
+          <AgendaDatePickerBar
+            fecha={fecha}
+            onChangeFecha={handleCambiarFechaAgenda}
+            reservadosCount={conteoTabs.reservados}
+            libresCount={conteoTabs.libres}
+          />
 
           {/* Barra de Filtros: Por Especialidad (si aplica) + Tabs de Estado */}
           <Paper sx={{ mb: 3, p: 1.5, borderRadius: 3 }}>
@@ -1085,6 +1058,7 @@ const SecretariaAgenda = () => {
             onConfirm={handleConfirmarCancelacion}
           />
         </Box>
+        )
       )}
     </Box>
   );

@@ -66,6 +66,21 @@ public class TurnoController {
                 q, alcance, estado, fechaDesde, fechaHasta, page, size));
     }
 
+    @GetMapping("/doctor/buscar")
+    @PreAuthorize("hasRole('DOCTOR')")
+    @Operation(summary = "Buscar turnos propios por nombre, apellido o DNI del paciente (DOCTOR)")
+    public ResponseEntity<Page<TurnoBusquedaSecretariaDTO>> buscarTurnosDoctor(
+            @RequestParam(value = "q", required = false) String q,
+            @RequestParam(value = "alcance", defaultValue = "PROXIMOS") AlcanceBusquedaTurno alcance,
+            @RequestParam(value = "estado", required = false) EstadoTurno estado,
+            @RequestParam(value = "fechaDesde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
+            @RequestParam(value = "fechaHasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(turnoService.buscarTurnosDoctor(
+                q, alcance, estado, fechaDesde, fechaHasta, page, size));
+    }
+
     @GetMapping("/paciente/{pacienteId}")
     @PreAuthorize("@securityUtils.puedeAccederAPaciente(#pacienteId)")
     @Operation(summary = "Consultar el historial y turnos agendados de un paciente (PACIENTE / ADMIN / SECRETARIA / DOCTOR con relación asistencial)")

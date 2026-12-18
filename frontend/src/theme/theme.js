@@ -1,29 +1,13 @@
 import { createTheme } from '@mui/material/styles';
+import { COMPONENT_RADII, THEME_SHAPE, getPaletteTokens } from './paletteTokens';
 
-export const getCustomTheme = (mode) =>
-  createTheme({
-    palette: {
-      mode,
-      primary: {
-        main: '#0284c7', // Azul Médico Claro Destacado
-        light: '#e0f2fe',
-        dark: '#0369a1',
-        contrastText: '#ffffff',
-      },
-      secondary: {
-        main: '#0d9488', // Teal Salud Complementario
-        light: '#ccfbf1',
-        dark: '#0f766e',
-      },
-      background: {
-        default: mode === 'light' ? '#ffffff' : '#0f172a',
-        paper: mode === 'light' ? '#ffffff' : '#1e293b',
-      },
-      text: {
-        primary: mode === 'light' ? '#0f172a' : '#f8fafc',
-        secondary: mode === 'light' ? '#475569' : '#94a3b8',
-      },
-    },
+export const getCustomTheme = (mode) => {
+  const { palette, surfaces } = getPaletteTokens(mode);
+  const isDark = mode === 'dark';
+
+  return createTheme({
+    palette,
+    customSurfaces: surfaces,
     typography: {
       fontFamily: '"Rubik", "Roboto", "Helvetica", "Arial", sans-serif',
       h4: {
@@ -42,31 +26,50 @@ export const getCustomTheme = (mode) =>
         fontWeight: 600,
       },
     },
-    shape: {
-      borderRadius: 12,
-    },
+    shape: THEME_SHAPE,
     components: {
       MuiButton: {
         styleOverrides: {
           root: {
-            borderRadius: 10,
+            borderRadius: COMPONENT_RADII.button,
             boxShadow: 'none',
             paddingTop: 10,
             paddingBottom: 10,
             '&:hover': {
-              boxShadow: '0 4px 14px rgba(2, 132, 199, 0.3)',
+              boxShadow: surfaces.buttonHoverShadow,
             },
+          },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.input,
+          },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.alert,
+          },
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            borderRadius: COMPONENT_RADII.chip,
           },
         },
       },
       MuiCard: {
         styleOverrides: {
           root: {
-            backgroundColor: mode === 'light' ? '#ffffff' : '#1e293b',
-            boxShadow: mode === 'light'
-              ? '0 4px 12px rgba(2, 132, 199, 0.08)'
-              : '0 4px 12px rgba(0, 0, 0, 0.4)',
-            border: mode === 'light' ? '2px solid #0284c7' : '1px solid #334155',
+            borderRadius: COMPONENT_RADII.card,
+            backgroundColor: palette.background.paper,
+            backgroundImage: 'none',
+            boxShadow: surfaces.cardShadow,
+            border: surfaces.cardBorder,
             transition: 'all 0.2s ease-in-out',
           },
         },
@@ -74,10 +77,37 @@ export const getCustomTheme = (mode) =>
       MuiPaper: {
         styleOverrides: {
           root: {
-            backgroundColor: mode === 'light' ? '#ffffff' : '#1e293b',
-            border: mode === 'light' ? '1px solid #cbd5e1' : '1px solid #334155',
+            backgroundColor: palette.background.paper,
+            backgroundImage: isDark ? 'none' : undefined,
+            border: `1px solid ${surfaces.paperBorder}`,
+          },
+          rounded: {
+            borderRadius: COMPONENT_RADII.paper,
+          },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: {
+          paper: {
+            borderRadius: COMPONENT_RADII.dialog,
+          },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            borderRadius: COMPONENT_RADII.menu,
+          },
+        },
+      },
+      MuiAppBar: {
+        styleOverrides: {
+          root: {
+            border: 'none',
+            backgroundImage: 'none',
           },
         },
       },
     },
   });
+};

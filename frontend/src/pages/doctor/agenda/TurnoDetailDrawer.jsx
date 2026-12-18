@@ -216,52 +216,58 @@ const TurnoDetailDrawer = ({
             </Box>
 
             {/* Acciones de gestión */}
-            {esAccionable ? (
+            {esAccionable && (onCambiarEstado || onSolicitarCancelacion) ? (
               <Box>
                 <Typography variant="overline" color="text.secondary" fontWeight={700} display="block" mb={1}>
                   Acciones del Turno
                 </Typography>
                 <Stack spacing={1.25}>
-                  <Button
-                    fullWidth
-                    variant="contained"
-                    color="success"
-                    startIcon={isUpdating ? <CircularProgress size={16} color="inherit" /> : <CheckIcon />}
-                    disabled={isUpdating}
-                    onClick={() => onCambiarEstado(turno.id, 'COMPLETADO', turno.fechaHora)}
-                  >
-                    Completar Turno
-                  </Button>
+                  {onCambiarEstado && (
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      color="success"
+                      startIcon={isUpdating ? <CircularProgress size={16} color="inherit" /> : <CheckIcon />}
+                      disabled={isUpdating}
+                      onClick={() => onCambiarEstado(turno.id, 'COMPLETADO', turno.fechaHora)}
+                    >
+                      Completar Turno
+                    </Button>
+                  )}
 
                   <Box display="flex" gap={1.25}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="warning"
-                      startIcon={<PersonOffIcon />}
-                      disabled={isUpdating}
-                      onClick={() => onCambiarEstado(turno.id, 'AUSENTE', turno.fechaHora)}
-                    >
-                      Ausente
-                    </Button>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="error"
-                      startIcon={<CancelIcon />}
-                      disabled={isUpdating}
-                      onClick={() => onSolicitarCancelacion(turno)}
-                    >
-                      Cancelar
-                    </Button>
+                    {onCambiarEstado && (
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="warning"
+                        startIcon={<PersonOffIcon />}
+                        disabled={isUpdating}
+                        onClick={() => onCambiarEstado(turno.id, 'AUSENTE', turno.fechaHora)}
+                      >
+                        Ausente
+                      </Button>
+                    )}
+                    {onSolicitarCancelacion && (
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="error"
+                        startIcon={<CancelIcon />}
+                        disabled={isUpdating}
+                        onClick={() => onSolicitarCancelacion(turno)}
+                      >
+                        Cancelar
+                      </Button>
+                    )}
                   </Box>
                 </Stack>
               </Box>
-            ) : (
+            ) : !esAccionable ? (
               <Alert severity={turno.estado === 'COMPLETADO' ? 'success' : 'warning'} variant="outlined">
                 Este turno ya se encuentra en estado <strong>{statusMeta.label}</strong> y no admite cambios.
               </Alert>
-            )}
+            ) : null}
 
             <Divider />
 

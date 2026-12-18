@@ -1,32 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { useAuth } from '../../../../context/AuthContext';
 import { doctorService } from '../../../../api/doctorService';
 import { turnoService } from '../../../../api/turnoService';
-import { isCancel } from '../../../../api/axiosClient';
+import { useDoctorCalendarRange } from '../../../../hooks/useDoctorCalendarRange';
 import { normalizeFecha, normalizeHora } from '../utils/horariosFormatters';
-
-const getMondayOf = (dateLike) => {
-  const d = dayjs(dateLike).startOf('day');
-  const day = d.day(); // 0 = Sunday, 1 = Monday ...
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  return d.add(diffToMonday, 'day');
-};
 
 export const useDoctorHorarios = () => {
   const { entidadId } = useAuth();
   const todayStr = dayjs().format('YYYY-MM-DD');
 
-  const rangeAbortRef = useRef(null);
+  const {
+    turnos,
+    slots,
+    loadingCalendar,
+    calendarError,
+    visibleRange,
+    currentWeekStart,
+    handleVisibleRangeChange,
+    recargarCalendarioActual,
+  } = useDoctorCalendarRange(entidadId);
 
   const [doctorInfo, setDoctorInfo] = useState(null);
   const [horarios, setHorarios] = useState([]);
   const [plantillas, setPlantillas] = useState([]);
-  const [slots, setSlots] = useState([]);
-  const [turnos, setTurnos] = useState([]);
   const [loadingHorarios, setLoadingHorarios] = useState(true);
-  const [loadingCalendar, setLoadingCalendar] = useState(true);
-  const [calendarError, setCalendarError] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Pop-up modal centrado de error o advertencia y alertas
@@ -34,10 +32,6 @@ export const useDoctorHorarios = () => {
   const [errorModalTitle, setErrorModalTitle] = useState('Atención');
   const [success, setSuccess] = useState('');
   const [toast, setToast] = useState({ open: false, message: '', severity: 'warning', key: 0 });
-
-  // Rango visible sincronizado con FullCalendar
-  const [visibleRange, setVisibleRange] = useState(null);
-  const [currentWeekStart, setCurrentWeekStart] = useState(() => getMondayOf(dayjs()));
 
   // Drawer lateral de turno + acciones de estado / cancelación
   const [selectedTurnoId, setSelectedTurnoId] = useState(null);
@@ -148,42 +142,6 @@ export const useDoctorHorarios = () => {
     }
   }, [entidadId]);
 
-  const cargarCalendarioRango = useCallback(
-    async (desde, hasta) => {
-      if (!entidadId || !desde || !hasta) return;
-
-      if (rangeAbortRef.current) {
-        rangeAbortRef.current.abort();
-      }
-      const controller = new AbortController();
-      rangeAbortRef.current = controller;
-
-      setLoadingCalendar(true);
-      setCalendarError('');
-      try {
-        const [dataTurnos, dataSlots] = await Promise.all([
-          doctorService.obtenerAgendaRango(entidadId, desde, hasta, { signal: controller.signal }),
-          doctorService.obtenerSlots(entidadId, desde, hasta, { signal: controller.signal }),
-        ]);
-        setTurnos(Array.isArray(dataTurnos) ? dataTurnos : []);
-        setSlots(Array.isArray(dataSlots) ? dataSlots : []);
-      } catch (err) {
-        if (isCancel(err)) return;
-        console.error('Error al cargar calendario de horarios:', err);
-        const msg =
-          err.response?.data?.mensaje ||
-          err.response?.data?.message ||
-          'No se pudieron cargar los turnos y horarios para el período seleccionado.';
-        setCalendarError(msg);
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoadingCalendar(false);
-        }
-      }
-    },
-    [entidadId]
-  );
-
   // Carga inicial de datos de configuración del doctor (solo cambia si cambia entidadId)
   useEffect(() => {
     if (!entidadId) return;
@@ -191,40 +149,6 @@ export const useDoctorHorarios = () => {
     cargarHorarios();
     cargarPlantillas();
   }, [entidadId, cargarPerfilDoctor, cargarHorarios, cargarPlantillas]);
-
-  // Carga reactiva del rango visible del calendario
-  useEffect(() => {
-    if (!visibleRange) return;
-    cargarCalendarioRango(visibleRange.desde, visibleRange.hasta);
-  }, [visibleRange, cargarCalendarioRango]);
-
-  useEffect(() => {
-    return () => {
-      if (rangeAbortRef.current) {
-        rangeAbortRef.current.abort();
-      }
-    };
-  }, []);
-
-  const recargarCalendarioActual = useCallback(() => {
-    if (visibleRange) {
-      cargarCalendarioRango(visibleRange.desde, visibleRange.hasta);
-    }
-  }, [visibleRange, cargarCalendarioRango]);
-
-  const handleVisibleRangeChange = useCallback((desde, hasta, referenceDate = null) => {
-    setVisibleRange((prev) => {
-      if (prev && prev.desde === desde && prev.hasta === hasta) {
-        return prev;
-      }
-      return { desde, hasta };
-    });
-
-    const anchor = referenceDate ? dayjs(referenceDate) : dayjs(desde);
-    if (anchor.isValid()) {
-      setCurrentWeekStart(getMondayOf(anchor));
-    }
-  }, []);
 
   const horariosVisiblesEnPeriodo = useMemo(() => {
     const periodStart = visibleRange
